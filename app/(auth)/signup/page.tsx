@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -24,20 +23,18 @@ import {
   FormControl,
   FormMessage,
 } from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import axios from "axios";
 import { Eye, EyeOff } from "lucide-react";
-import { signIn } from "next-auth/react";
-// Validation schema
-const formSchema = z.object({
-  name: z.string().min(3, "name must be at least 3 characters").max(20),
-  email: z.string().email("invalid email address"),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters long")
-    .max(50),
-});
+import { registerSchema, type RegisterInput } from "@/lib/validation";
 
-type FormValues = z.infer<typeof formSchema>;
+type FormValues = RegisterInput;
 
 export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
@@ -47,11 +44,12 @@ export default function RegisterPage() {
   const router = useRouter();
 
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(registerSchema),
     defaultValues: {
       name: "",
       email: "",
       password: "",
+      role: "MEMBER",
     },
   });
 
@@ -60,9 +58,7 @@ export default function RegisterPage() {
     setError("");
 
     try {
-      const { data } = await axios.post("/api/v1/auth/register", values);
-
-      console.log("Registration successful:", data);
+      await axios.post("/api/v1/auth/register", values);
 
       router.push("/login");
     } catch (err) {
@@ -71,22 +67,21 @@ export default function RegisterPage() {
       } else {
         setError("Network error. Please try again.");
       }
-      console.error("Registration error:", err);
     } finally {
       setIsLoading(false);
     }
   }
 
   return (
-    <div className="flex items-center border-t-gray-200 border-t justify-center w-full min-h-[80vh] bg-linear-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 p-4">
+    <div className="flex items-center border-t border-border justify-center w-full min-h-[80vh] bg-gradient-to-br from-background via-muted/40 to-primary/5 p-4">
       <Card className="w-full max-w-md shadow-xl border-primary/30 hover:shadow-2xl hover:shadow-primary/10 transition-all duration-300">
         {" "}
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-bold text-primary">
-            Create your CollabSpace account
+            Create your Meldora account
           </CardTitle>
           <CardDescription className="text-muted-foreground">
-            Join us and start collaborating in your green workspace
+            Bring your team together in one shared workspace
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -159,6 +154,36 @@ export default function RegisterPage() {
                           )}
                         </button>
                       </div>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* Role Field */}
+              <FormField
+                control={form.control}
+                name="role"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>What would you like to do?</FormLabel>
+                    <FormControl>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="MEMBER">
+                            Join an existing workspace
+                          </SelectItem>
+                          <SelectItem value="ADMIN">
+                            Create a new workspace
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
                     </FormControl>
                     <FormMessage />
                   </FormItem>

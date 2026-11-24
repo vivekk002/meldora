@@ -20,12 +20,11 @@ import {
   Users,
   Settings,
   LogOut,
-  Leaf,
 } from "lucide-react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand/brand-logo";
 import { signOut } from "next-auth/react";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 const navigation = [
   {
@@ -46,30 +45,26 @@ const navigation = [
 ];
 
 export function AppSidebar() {
-  const [activeItem, setActiveItem] = useState("");
-  const router = useRouter();
+  const pathname = usePathname();
 
   return (
     <Sidebar>
       <SidebarHeader>
-        <div className="flex items-center gap-3 px-4 py-3">
-          {/* Green Logo with Leaf Icon */}
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/50">
-            <Leaf className="h-5 w-5" />
-          </div>
-          <div
-            className="flex flex-col cursor-pointer"
-            onClick={() => {
-              setActiveItem("");
-              router.push("/dashboard");
-            }}
-          >
-            <span className="font-bold text-lg text-primary">CollabSpace</span>
-            <span className="text-xs text-muted-foreground">
-              Green Workspace
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-3 px-4 py-3"
+          aria-label="Meldora dashboard"
+        >
+          <BrandLogo size="compact" markOnly />
+          <span className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
+            <span className="font-semibold text-lg text-foreground">
+              Meldora
             </span>
-          </div>
-        </div>
+            <span className="text-xs text-muted-foreground">
+              Shared workspace
+            </span>
+          </span>
+        </Link>
       </SidebarHeader>
 
       <SidebarContent>
@@ -80,21 +75,20 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {navigation.map((item) => (
-                <SidebarMenuItem
-                  key={item.name}
-                  className={`${
-                    activeItem === item.id
-                      ? "bg-primary/10 text-primary rounded-lg"
-                      : ""
-                  } `}
-                >
-                  <SidebarMenuButton asChild>
+                <SidebarMenuItem key={item.id}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={
+                      Boolean(
+                        pathname &&
+                          (pathname === item.href ||
+                            pathname.startsWith(`${item.href}/`)),
+                      )
+                    }
+                  >
                     <Link
                       href={item.href}
-                      className={`group hover:bg-primary/10 hover:text-primary transition-all duration-200 `}
-                      onClick={() => {
-                        setActiveItem(item.id);
-                      }}
+                      className="group transition-colors"
                     >
                       <item.icon className="h-4 w-4 group-hover:scale-110 transition-transform" />
                       <span>{item.name}</span>
@@ -112,7 +106,7 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton asChild>
               <Link
-                href="/settings"
+                href="/dashboard/settings"
                 className="hover:bg-primary/10 hover:text-primary transition-colors"
               >
                 <Settings className="h-4 w-4" />

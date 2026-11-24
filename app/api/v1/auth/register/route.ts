@@ -1,33 +1,37 @@
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { registerSchema } from "@/lib/validation";
 import bcrypt from "bcryptjs";
 
-const registerSchema = z.object({
-  name: z.string().min(3, "name must be at least 3 characters").max(20),
-  email: z.string().email("invalid email address"),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters long")
-    .max(50),
-});
-
 export async function POST(req: NextRequest) {
+  let body: unknown;
   try {
-    const body = await req.json();
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
 
-    const validatedData = registerSchema.parse(body);
-    const { name, email, password } = validatedData;
+  const parsed = registerSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid input" },
+      { status: 400 },
+    );
+  }
 
+  const { name, email, password, role } = parsed.data;
+
+  try {
     const existingUser = await prisma.user.findUnique({
       where: { email: email },
     });
 
     if (existingUser) {
-      return NextResponse.json({
-        error: "User with this email already exists",
-        status: 400,
-      });
+      return NextResponse.json(
+        { error: "User with this email already exists" },
+        { status: 400 },
+      );
     }
 
     const hashedPassword = await bcrypt.hash(password, 15);
@@ -37,6 +41,7 @@ export async function POST(req: NextRequest) {
         name,
         email,
         password: hashedPassword,
+        role: role === "ADMIN" ? "ADMIN" : "MEMBER",
       },
       select: {
         id: true,
@@ -46,15 +51,28 @@ export async function POST(req: NextRequest) {
         createdAt: true,
       },
     });
-    return NextResponse.json({
-      message: " User registered successfully",
-      user,
-      status: 201,
-    });
+
+    let workspace: { id: string; name: string } | null = null;
+
+    if (role === "ADMIN") {
+      workspace = await prisma.workspace.create({
+        data: {
+          name: `${name}'s Workspace`,
+          members: { create: [{ userId: user.id, role: "ADMIN" }] },
+        },
+        select: { id: true, name: true },
+      });
+    }
+
+    return NextResponse.json(
+      { message: "User registered successfully", user, workspace },
+      { status: 201 },
+    );
   } catch (err) {
-    return NextResponse.json({
-      error: "Internal server error",
-      status: 500,
-    });
+    logger.error("Registration failed", { error: err });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }

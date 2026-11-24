@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="112" viewBox="0 0 460 112" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Meldora</title>
+  <desc id="desc">An open shared book whose two pages meet at the center, representing a team bringing its work together.</desc>
+  <g transform="translate(8 8)">
+    <path d="M18 14h20c7.7 0 14 6.3 14 14v47c-9.4-8-19.3-11.8-32-11.8h-2c-5 0-9-4-9-9V24c0-5.5 4.5-10 10-10Z" fill="#25483F"/>
+    <path d="M78 14H66c-7.7 0-14 6.3-14 14v47c9.4-8 19.3-11.8 32-11.8h2c5 0 9-4 9-9V24c0-5.5-4.5-10-10-10Z" fill="#B66A45"/>
+    <path d="M52 30v39" stroke="#F5F3EC" stroke-width="3" stroke-linecap="round"/>
+    <path d="M22 29h14M22 39h17M22 49h13M64 29h14M61 39h17M65 49h13" stroke="#F5F3EC" stroke-opacity=".78" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M52 77c-9.4-8-19.3-11.8-32-11.8h-2c-5 0-9-4-9-9V24c0-5.5 4.5-10 10-10h20c7.7 0 14 6.3 14 14 0-7.7 6.3-14 14-14h20c5.5 0 10 4.5 10 10v32c0 5-4 9-9 9h-2c-12.7 0-22.6 3.8-32 11.8Z" stroke="#25483F" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+  <text x="118" y="73" fill="#25483F" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="54" font-weight="650" letter-spacing="-2.2">Meldora</text>
+</svg>

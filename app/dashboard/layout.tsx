@@ -19,7 +19,7 @@ export default async function DashboardLayout({
 
   return (
     <div className="relative">
-      <DashboardShell username={session.user.name || ""}>
+      <DashboardShell username={session.user.name || ""} role={session.user.role}>
         {children}
       </DashboardShell>
     </div>

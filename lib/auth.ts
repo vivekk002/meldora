@@ -1,6 +1,7 @@
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { prisma } from "./prisma";
+import { logger } from "./logger";
 import bcrypt from "bcryptjs";
 
 export const authOptions: NextAuthConfig = {
@@ -40,7 +41,7 @@ export const authOptions: NextAuthConfig = {
             image: user.image,
           };
         } catch (error) {
-          console.error("Error fetching user:", error);
+          logger.error("Error fetching user during authorize", { error });
           return null;
         }
       },
@@ -54,12 +55,10 @@ export const authOptions: NextAuthConfig = {
     signIn: "/login",
   },
   callbacks: {
-    // Your callbacks
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id as string;
         token.role = user.role;
-        console.log("JWT callback is created");
       }
       return token;
     },
@@ -67,35 +66,8 @@ export const authOptions: NextAuthConfig = {
       if (token) {
         session.user.id = token.id as string;
         session.user.role = token.role as "ADMIN" | "MEMBER" | "VIEWER";
-        console.log("session callback is created");
       }
       return session;
-    },
-    async authorized({ auth, request: { nextUrl } }) {
-      const isLoggedIn = !!auth?.user;
-      const isAuthPage =
-        nextUrl.pathname.startsWith("/login") ||
-        nextUrl.pathname.startsWith("/signup") ||
-        nextUrl.pathname.startsWith("/auth");
-      const isProtectedPage =
-        nextUrl.pathname.startsWith("/dashboard/workspace") ||
-        nextUrl.pathname.startsWith("/dashboard/documents") ||
-        nextUrl.pathname.startsWith("/dashboard/tasks") ||
-        nextUrl.pathname.startsWith("/dashboard/chat") ||
-        nextUrl.pathname.startsWith("/dashboard/settings") ||
-        nextUrl.pathname.startsWith("/dashboard");
-
-      if (isAuthPage) {
-        if (isLoggedIn)
-          return Response.redirect(new URL("/dashboard", nextUrl));
-        return true; // Allow access to auth pages when not logged in
-      }
-
-      if (isProtectedPage && !isLoggedIn) {
-        return false; // Will redirect to sign in page
-      }
-
-      return true;
     },
   },
 };

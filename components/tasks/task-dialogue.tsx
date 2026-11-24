@@ -1,74 +1,225 @@
-import { TaskProps } from "@/types/types";
+"use client";
+
+import { useState } from "react";
 import { format } from "date-fns";
-import { CrossIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Label } from "../ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import { DatePicker } from "../ui/date-picker";
+import { TaskItem } from "@/types/types";
+
+import { Priority, TaskStatus } from "@prisma/client";
 
 interface TaskDialogueProps {
-  taskDialogueOpen: boolean;
-  setTaskDialogueOpen: (open: boolean) => void;
-  task: TaskProps;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  task: TaskItem;
+  onDeleted: () => void;
+  onUpdated: (task: TaskItem) => void;
 }
 
 export default function TaskDialogue({
-  taskDialogueOpen,
-  setTaskDialogueOpen,
+  open,
+  setOpen,
   task,
+  onDeleted,
+  onUpdated,
 }: TaskDialogueProps) {
-  if (!taskDialogueOpen) return null;
-  console.log(task);
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description ?? "");
+  const [priority, setPriority] = useState<Priority>(task.priority);
+  const [status, setStatus] = useState<TaskStatus>(task.status);
+  const [date, setDate] = useState<Date | undefined>(
+    task.dueDate ? new Date(task.dueDate) : undefined,
+  );
+  const [loading, setLoading] = useState(false);
+
+  if (!open) return null;
+
+  const close = () => {
+    setEditing(false);
+    setOpen(false);
+  };
+
+  const handleDelete = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/v1/tasks/${task.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        close();
+        onDeleted();
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!title.trim()) return;
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/v1/tasks/${task.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim() || null,
+          priority,
+          status,
+          dueDate: date ? date.toISOString() : null,
+        }),
+      });
+      if (res.ok) {
+        setEditing(false);
+        // Return the updated task object
+        const updatedTask: TaskItem = {
+          id: task.id,
+          title: title.trim(),
+          description: description.trim() || null,
+          priority,
+          status,
+          dueDate: date ? date.toISOString() : null,
+          createdAt: task.createdAt,
+          updatedAt: new Date().toISOString(), // This will be updated by server
+          creator: task.creator,
+        };
+        onUpdated(updatedTask);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-background p-6 rounded-lg shadow-lg max-w-md w-full border border-border">
+      <div className="bg-background p-6 rounded-lg shadow-lg max-w-md w-full border border-border relative">
         <PlusIcon
-          className="absolute right-4 top-4 cursor-pointer rotate-45
-           hover:text-red-600 w-8 h-8 hover:w-10 hover:h-10 
-           transition-all duration-300"
-          onClick={() => setTaskDialogueOpen(false)}
+          className="absolute right-4 top-4 cursor-pointer rotate-45 hover:text-red-600 w-6 h-6 transition-colors"
+          onClick={close}
         />
-        <h2 className="text-xl font-bold mb-4">{task.title}</h2>
-        <p className="text-muted-foreground mb-4">{task.description}</p>
-        <div className="flex justify-between mt-4 border-t pt-4 ">
-          <div className="flex flex-col gap-2 text-sm text-muted-foreground border-r pr-4">
-            <p>Status: {task.status.toLowerCase().replace("_", " ")}</p>
-            <p>Priority: {task.priority.toLowerCase().replace("_", " ")}</p>
-            <p>
-              Due Date:{" "}
-              {task.dueDate
-                ? format(new Date(task.dueDate), "MMM d, yyyy")
-                : "No due date"}
+
+        {!editing ? (
+          <>
+            <h2 className="text-xl font-bold mb-4 pr-6">{task.title}</h2>
+            <p className="text-muted-foreground mb-4">
+              {task.description ?? "No description"}
             </p>
-          </div>
-          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            <p>Created By: {task.creator.name}</p>
-            <p>
-              Created On:{" "}
-              {task.createdAt
-                ? format(new Date(task.createdAt), "MMM d, yyyy")
-                : "No due date"}
-            </p>
-            <p>Workspace Name: {task.workspace.name}</p>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 mt-4">
-          <Button variant="outline" className="cursor-pointer">
-            Edit
-          </Button>
-          <Button
-            variant="destructive"
-            className="cursor-pointer"
-            onClick={async () => {
-              const res = await fetch(`/api/v1/tasks/${task.id}`, {
-                method: "DELETE",
-              });
-              if (res.ok) {
-                setTaskDialogueOpen(false);
-              }
-            }}
-          >
-            Delete
-          </Button>
-        </div>
+            <div className="flex justify-between mt-4 border-t pt-4">
+              <div className="flex flex-col gap-2 text-sm text-muted-foreground border-r pr-4">
+                <p>Status: {task.status.toLowerCase().replace(/_/g, " ")}</p>
+                <p>Priority: {task.priority.toLowerCase()}</p>
+                <p>
+                  Due Date:{" "}
+                  {task.dueDate
+                    ? format(new Date(task.dueDate), "MMM d, yyyy")
+                    : "No due date"}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+                <p>Created By: {task.creator.name ?? "Unknown"}</p>
+                <p>
+                  Created On:{" "}
+                  {format(new Date(task.createdAt), "MMM d, yyyy")}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-4">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setTitle(task.title);
+                  setDescription(task.description ?? "");
+                  setPriority(task.priority);
+                  setStatus(task.status);
+                  setDate(task.dueDate ? new Date(task.dueDate) : undefined);
+                  setEditing(true);
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleDelete}
+                disabled={loading}
+              >
+                Delete
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 className="text-xl font-bold mb-4 pr-6">Edit Task</h2>
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <Label>Title</Label>
+                <Input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Task title"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>Description</Label>
+                <Input
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Task description"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>Due Date</Label>
+                <DatePicker date={date} setDate={setDate} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>Priority</Label>
+                <Select value={priority} onValueChange={(val) => setPriority(val as Priority)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="LOW">Low</SelectItem>
+                    <SelectItem value="MEDIUM">Medium</SelectItem>
+                    <SelectItem value="HIGH">High</SelectItem>
+                    <SelectItem value="URGENT">Urgent</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>Status</Label>
+                <Select value={status} onValueChange={(val) => setStatus(val as TaskStatus)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="TODO">Todo</SelectItem>
+                    <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                    <SelectItem value="IN_REVIEW">In Review</SelectItem>
+                    <SelectItem value="COMPLETED">Completed</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-4">
+              <Button variant="outline" onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleSave} disabled={loading || !title.trim()}>
+                {loading ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

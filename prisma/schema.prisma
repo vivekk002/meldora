@@ -50,6 +50,7 @@ model Workspace {
   tasks      Task[]
   channels   Channel[]
   activities Activity[]
+  invitations Invitation[]
 }
 
 model WorkspaceMember {
@@ -83,6 +84,21 @@ model Document {
   @@index([workspaceId])
   @@index([authorId])
   @@index([createdAt])
+}
+
+model Invitation {
+  id          String   @id @default(cuid())
+  email       String
+  role        Role     @default(MEMBER)
+  token       String   @unique
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  @@index([workspaceId])
+  @@index([email])
 }
 
 model Task {
