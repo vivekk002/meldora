@@ -11,9 +11,10 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 interface DashboardShellProps {
   children: ReactNode;
   username: string;
+  role?: string;
 }
 
-export function DashboardShell({ children, username }: DashboardShellProps) {
+export function DashboardShell({ children, username, role }: DashboardShellProps) {
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full">
@@ -24,15 +25,24 @@ export function DashboardShell({ children, username }: DashboardShellProps) {
             <SidebarTrigger className="hover:text-primary transition-colors" />
 
             <div className="justify-between items-center flex flex-1 p-5">
-              <div className="flex-1 max-w-md">
+              <form
+                action="/dashboard/search"
+                method="get"
+                className="flex-1 max-w-md"
+              >
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
+                    type="search"
+                    name="q"
                     placeholder="Search documents, tasks..."
+                    aria-label="Search documents and tasks"
+                    minLength={2}
+                    maxLength={100}
                     className="pl-10 focus-visible:ring-primary focus-visible:border-primary transition-colors"
                   />
                 </div>
-              </div>
+              </form>
 
               <div className="flex items-center gap-4">
                 <Button
@@ -54,6 +64,11 @@ export function DashboardShell({ children, username }: DashboardShellProps) {
                     <div className="font-medium text-foreground">
                       {username.split(" ")[0]}
                     </div>
+                    {role && (
+                      <div className="text-xs text-muted-foreground capitalize">
+                        {role.toLowerCase()}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <ThemeToggle />

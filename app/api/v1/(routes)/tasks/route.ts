@@ -1,33 +1,35 @@
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { Task } from "@/types/types";
-import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { CreateTaskInput } from "@/types/types";
+import { ActivityType } from "@prisma/client";
+import { NextRequest, NextResponse } from "next/server";
 
-export const POST = async (NextRequest: NextRequest) => {
+export const POST = async (req: NextRequest) => {
   try {
     const session = await auth();
-
-    if (!session?.user?.email) {
+    if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body: Task = await NextRequest.json();
+    const body: CreateTaskInput = await req.json();
+    const { title, description, status, priority, dueDate } = body;
 
-    const {
-      title,
-      description,
-      status,
-      priority,
-      dueDate,
-      creatorId,
-      workspaceId,
-    } = body;
-
-    if (!title || !description || !creatorId || !workspaceId) {
+    if (!title) {
       return NextResponse.json(
-        {
-          error: "Please fill the required fields",
-        },
+        { error: "Title is required" },
+        { status: 400 },
+      );
+    }
+
+    const membership = await prisma.workspaceMember.findFirst({
+      where: { userId: session.user.id },
+      orderBy: { joinedAt: "asc" },
+    });
+
+    if (!membership) {
+      return NextResponse.json(
+        { error: "You are not a member of any workspace" },
         { status: 400 },
       );
     }
@@ -35,59 +37,65 @@ export const POST = async (NextRequest: NextRequest) => {
     const task = await prisma.task.create({
       data: {
         title,
-        description,
-        status,
-        priority,
-        dueDate,
-        creatorId,
-        workspaceId,
+        description: description ?? null,
+        status: status ?? "TODO",
+        priority: priority ?? "MEDIUM",
+        dueDate: dueDate ? new Date(dueDate) : null,
+        creatorId: session.user.id,
+        workspaceId: membership.workspaceId,
       },
     });
-    console.log(task);
 
-    return NextResponse.json(
-      { message: "Task created successfully" },
-      { status: 201 },
-    );
-  } catch (error) {
-    console.log(error);
-    return NextResponse.json(
-      {
-        error: "Internal Server Error",
+    await prisma.activity.create({
+      data: {
+        type: ActivityType.TASK_CREATED,
+        metadata: JSON.stringify({ title }),
+        userId: session.user.id,
+        workspaceId: membership.workspaceId,
+        taskId: task.id,
       },
+    });
+
+    return NextResponse.json(task, { status: 201 });
+  } catch (error) {
+    logger.error("Internal server error", { error });
+    return NextResponse.json(
+      { error: "Internal Server Error" },
       { status: 500 },
     );
   }
 };
 
-export const GET = async (NextRequest: NextRequest) => {
+export const GET = async () => {
   try {
     const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-    if (!session?.user?.email) {
-      NextResponse.json(
-        {
-          error: "Unauthraized user",
-        },
-        {
-          status: 401,
-        },
-      );
+    const membership = await prisma.workspaceMember.findFirst({
+      where: { userId: session.user.id },
+      orderBy: { joinedAt: "asc" },
+    });
+
+    if (!membership) {
+      return NextResponse.json([], { status: 200 });
     }
 
     const tasks = await prisma.task.findMany({
+      where: { workspaceId: membership.workspaceId },
+      orderBy: { createdAt: "desc" },
       include: {
-        creator: true,
-        workspace: true,
+        creator: { select: { name: true } },
+        assignees: { include: { user: { select: { name: true } } } },
       },
     });
+
     return NextResponse.json(tasks, { status: 200 });
   } catch (error) {
-    console.log(error);
+    logger.error("Internal server error", { error });
     return NextResponse.json(
-      {
-        error: "Internal Server Error",
-      },
+      { error: "Internal Server Error" },
       { status: 500 },
     );
   }

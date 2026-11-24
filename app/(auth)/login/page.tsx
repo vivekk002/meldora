@@ -61,33 +61,29 @@ export default function LoginPage() {
         password: values.password,
         redirect: false,
       });
-      console.log("result", result);
       if (result?.error) {
         setError("Invalid email or password");
-        console.error("Login error:", result);
       } else if (result?.ok) {
-        console.log("Login successful!");
         router.push("/dashboard");
         router.refresh();
       }
-    } catch (err) {
+    } catch {
       setError("An error occurred. Please try again.");
-      console.error("Login error:", err);
     } finally {
       setIsLoading(false);
     }
   }
 
   return (
-    <div className="border-t-gray-200 border-t flex items-center justify-center w-full min-h-[80vh] bg-linear-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 p-4">
+    <div className="border-t border-border flex items-center justify-center w-full min-h-[80vh] bg-gradient-to-br from-background via-muted/40 to-primary/5 p-4">
       <Card className="w-full max-w-md shadow-xl border-primary/30 hover:shadow-2xl hover:shadow-primary/10 transition-all duration-300">
         {" "}
         <CardHeader className="space-y-1 items-center justify-center">
           <CardTitle className="text-2xl font-bold text-primary">
-            Welcome back to CollabSpace
+            Welcome back to Meldora
           </CardTitle>
           <CardDescription className="text-muted-foreground">
-            Enter your details to access your green workspace
+            Enter your details to access your workspace
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -164,7 +160,7 @@ export default function LoginPage() {
         </CardContent>
         <CardFooter className="flex justify-center">
           <p className="text-sm text-muted-foreground">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link
               href="/signup"
               className="text-primary hover:underline font-medium"
