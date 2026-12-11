@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
-import { CreateTaskInput } from "@/types/types";
+import { createTaskSchema } from "@/lib/validation";
 import { ActivityType } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -14,15 +14,9 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body: CreateTaskInput = await req.json();
-    const { title, description, status, priority, dueDate } = body;
-
-    if (!title) {
-      return NextResponse.json(
-        { error: "Title is required" },
-        { status: 400 },
-      );
-    }
+    const parsed = createTaskSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid task" }, { status: 400 });
+    const { title, description, status, priority, dueDate } = parsed.data;
 
     const membership = await getActiveWorkspace(session.user.id);
 
@@ -75,7 +69,7 @@ export const POST = async (req: NextRequest) => {
   }
 };
 
-export const GET = async () => {
+export const GET = async (req: NextRequest) => {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -88,16 +82,20 @@ export const GET = async () => {
       return NextResponse.json([], { status: 200 });
     }
 
+    const pageText = req.nextUrl.searchParams.get("page") ?? "0";
+    if (!/^\d{1,4}$/.test(pageText) || Number(pageText) > 1000) return NextResponse.json({ error: "Invalid page" }, { status: 400 });
     const tasks = await prisma.task.findMany({
       where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read") },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: Number(pageText) * 50,
+      take: 51,
       include: {
         creator: { select: { name: true } },
         assignees: { include: { user: { select: { name: true } } } },
       },
     });
 
-    return NextResponse.json(tasks, { status: 200 });
+    return NextResponse.json(tasks.slice(0, 50), { status: 200, headers: { "X-Has-More": String(tasks.length > 50) } });
   } catch (error) {
     logger.error("Internal server error", { error });
     return NextResponse.json(

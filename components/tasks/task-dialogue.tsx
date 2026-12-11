@@ -45,6 +45,7 @@ export default function TaskDialogue({
     task.dueDate ? new Date(task.dueDate) : undefined,
   );
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   if (!open) return null;
 
@@ -54,6 +55,7 @@ export default function TaskDialogue({
   };
 
   const handleDelete = async () => {
+    setError("");
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/tasks/${task.id}`, {
@@ -62,7 +64,9 @@ export default function TaskDialogue({
       if (res.ok) {
         close();
         onDeleted();
-      }
+      } else throw new Error((await res.json().catch(() => null))?.error || "Could not delete the task.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not delete the task.");
     } finally {
       setLoading(false);
     }
@@ -70,6 +74,7 @@ export default function TaskDialogue({
 
   const handleSave = async () => {
     if (!title.trim()) return;
+    setError("");
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/tasks/${task.id}`, {
@@ -98,7 +103,9 @@ export default function TaskDialogue({
           creator: task.creator,
         };
         onUpdated(updatedTask);
-      }
+      } else throw new Error((await res.json().catch(() => null))?.error || "Could not save the task.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not save the task.");
     } finally {
       setLoading(false);
     }
@@ -108,6 +115,7 @@ export default function TaskDialogue({
     <Dialog open={open} onOpenChange={(value) => { if (!value) close(); }}>
       <DialogContent>
         <DialogTitle className="sr-only">Task details</DialogTitle><DialogDescription className="sr-only">View or edit this task and its related documents.</DialogDescription>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
         {!editing ? (
           <>

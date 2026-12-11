@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { notifyWorkspace } from "@/lib/app-notifications";
 
 type Params = { params: Promise<{ id: string }> };
+class LastWorkspaceAdmin extends Error {}
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
@@ -30,6 +31,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${target.workspaceId}), 931)::text AS "locked"`;
       const locked = await tx.$queryRaw<{ id: string; userId: string; role: string }[]>`
         SELECT "id", "userId", "role" FROM "WorkspaceMember"
         WHERE "workspaceId" = ${target.workspaceId}
@@ -40,6 +42,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       if (!locked.some((member) => member.userId === session.user.id && member.role === "ADMIN")) {
         throw new WorkspaceWriteDenied();
       }
+      if (role !== "ADMIN" && locked.find((member) => member.id === id)?.role === "ADMIN" && await tx.workspaceMember.count({ where: { workspaceId: target.workspaceId, role: "ADMIN" } }) <= 1) throw new LastWorkspaceAdmin();
       const result = await tx.workspaceMember.updateMany({
         where: {
           id,
@@ -60,6 +63,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
     return NextResponse.json(updated, { status: 200 });
   } catch (error) {
+    if (error instanceof LastWorkspaceAdmin) return NextResponse.json({ error: "A workspace must have at least one admin" }, { status: 409 });
     if (error instanceof WorkspaceWriteDenied) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     logger.error("Internal server error", { error });
     return NextResponse.json(
@@ -87,6 +91,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     }
 
     const removed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${target.workspaceId}), 931)::text AS "locked"`;
       const locked = await tx.$queryRaw<{ id: string; userId: string; role: string }[]>`
         SELECT "id", "userId", "role" FROM "WorkspaceMember"
         WHERE "workspaceId" = ${target.workspaceId}
@@ -97,6 +102,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
       if (!locked.some((member) => member.userId === session.user.id && member.role === "ADMIN")) {
         throw new WorkspaceWriteDenied();
       }
+      if (locked.find((member) => member.id === id)?.role === "ADMIN" && await tx.workspaceMember.count({ where: { workspaceId: target.workspaceId, role: "ADMIN" } }) <= 1) throw new LastWorkspaceAdmin();
       const result = await tx.workspaceMember.deleteMany({
         where: {
           id,
@@ -110,6 +116,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 
     return NextResponse.json({ message: "Member removed" }, { status: 200 });
   } catch (error) {
+    if (error instanceof LastWorkspaceAdmin) return NextResponse.json({ error: "A workspace must have at least one admin" }, { status: 409 });
     if (error instanceof WorkspaceWriteDenied) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     logger.error("Internal server error", { error });
     return NextResponse.json(

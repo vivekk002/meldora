@@ -5,8 +5,9 @@ import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from
 import { prisma } from "@/lib/prisma";
 import { ActivityType } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
+import { createDocumentSchema } from "@/lib/validation";
 
-export const GET = async () => {
+export const GET = async (req: NextRequest) => {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -19,13 +20,17 @@ export const GET = async () => {
       return NextResponse.json([], { status: 200 });
     }
 
+    const pageText = req.nextUrl.searchParams.get("page") ?? "0";
+    if (!/^\d{1,4}$/.test(pageText) || Number(pageText) > 1000) return NextResponse.json({ error: "Invalid page" }, { status: 400 });
     const documents = await prisma.document.findMany({
       where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read") },
-      orderBy: { updatedAt: "desc" },
-      include: { author: { select: { name: true, image: true } } },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      skip: Number(pageText) * 50,
+      take: 51,
+      select: { id: true, title: true, createdAt: true, updatedAt: true, authorId: true, author: { select: { name: true, image: true } } },
     });
 
-    return NextResponse.json(documents, { status: 200 });
+    return NextResponse.json(documents.slice(0, 50), { status: 200, headers: { "X-Has-More": String(documents.length > 50) } });
   } catch (error) {
     logger.error("Internal server error", { error });
     return NextResponse.json(
@@ -42,14 +47,9 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { title, workspaceId } = await req.json();
-
-    if (!title || !workspaceId) {
-      return NextResponse.json(
-        { error: "Title and workspace are required" },
-        { status: 400 },
-      );
-    }
+    const parsed = createDocumentSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid document" }, { status: 400 });
+    const { title, workspaceId } = parsed.data;
 
     const membership = await getActiveWorkspace(session.user.id);
     if (!membership || membership.workspaceId !== workspaceId) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });

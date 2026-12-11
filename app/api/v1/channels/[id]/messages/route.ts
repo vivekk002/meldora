@@ -5,8 +5,11 @@ import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from
 import { NextRequest, NextResponse } from "next/server";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { notifyWorkspace } from "@/lib/app-notifications";
+import { Prisma } from "@prisma/client";
+import { publishChatChange } from "@/lib/realtime-events";
 
 type Params = { params: Promise<{ id: string }> };
+const MESSAGE_PAGE_SIZE = 50;
 
 export async function GET(req: NextRequest, { params }: Params) {
   try {
@@ -25,18 +28,28 @@ export async function GET(req: NextRequest, { params }: Params) {
     });
     if (!channel) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
 
+    const before = req.nextUrl.searchParams.get("before");
+    if (before) {
+      const cursor = await prisma.message.findFirst({ where: { id: before, channelId: id, channel: { workspaceId: active.workspaceId, isPrivate: false, ...workspaceResourceScope(session.user.id, "read") } }, select: { id: true } });
+      if (!cursor) return NextResponse.json({ error: "Message cursor not found" }, { status: 400 });
+    }
     const [{ readThrough }] = await prisma.$queryRaw<{ readThrough: Date }[]>`SELECT clock_timestamp() AS "readThrough"`;
-    const messages = await prisma.message.findMany({
+    const unread = await prisma.$queryRaw<{ createdAt: Date }[]>`SELECT "createdAt" FROM "AppNotification" WHERE "recipientId" = ${session.user.id} AND "workspaceId" = ${active.workspaceId} AND "channelId" = ${id} AND "type" = 'CHAT_MESSAGE' AND "readAt" IS NULL LIMIT 1`;
+    const page = await prisma.message.findMany({
       where: { channelId: id, channel: { workspaceId: active.workspaceId, isPrivate: false, ...workspaceResourceScope(session.user.id, "read") } },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: MESSAGE_PAGE_SIZE + 1,
+      ...(before ? { cursor: { id: before }, skip: 1 } : {}),
       include: {
         author: { select: { id: true, name: true, image: true } },
       },
     });
 
-    const documents = await prisma.$queryRaw<{ messageId: string; id: string; title: string }[]>`SELECT md."messageId", d."id", d."title" FROM "MessageDocument" md JOIN "Message" msg ON msg."id" = md."messageId" JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = md."workspaceId" JOIN "Document" d ON d."id" = md."documentId" AND d."workspaceId" = md."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND c."isPrivate" = false AND m."userId" = ${session.user.id}`;
+    const hasMore = page.length > MESSAGE_PAGE_SIZE;
+    const messages = page.slice(0, MESSAGE_PAGE_SIZE).reverse();
+    const documents = messages.length ? await prisma.$queryRaw<{ messageId: string; id: string; title: string }[]>`SELECT md."messageId", d."id", d."title" FROM "MessageDocument" md JOIN "Message" msg ON msg."id" = md."messageId" JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = md."workspaceId" JOIN "Document" d ON d."id" = md."documentId" AND d."workspaceId" = md."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND c."isPrivate" = false AND m."userId" = ${session.user.id} AND md."messageId" IN (${Prisma.join(messages.map((message) => message.id))})` : [];
     const byMessage = new Map(documents.map((item) => [item.messageId, { id: item.id, title: item.title }]));
-    return NextResponse.json(messages.map((message) => ({ ...message, document: byMessage.get(message.id) ?? null })), { status: 200, headers: { "X-Messages-Read-Through": readThrough.toISOString(), "Cache-Control": "no-store" } });
+    return NextResponse.json(messages.map((message) => ({ ...message, document: byMessage.get(message.id) ?? null })), { status: 200, headers: { "X-Messages-Read-Through": readThrough.toISOString(), "X-Messages-Has-More": String(hasMore), ...(unread[0] ? { "X-Messages-Unread-Since": unread[0].createdAt.toISOString() } : {}), "Cache-Control": "no-store" } });
   } catch (error) {
     logger.error("Internal server error", { error });
     return NextResponse.json(
@@ -102,6 +115,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     });
     if (!message) return NextResponse.json({ error: "Channel or document not found" }, { status: 404 });
 
+    publishChatChange(id);
     return NextResponse.json(message, { status: 201 });
   } catch (error) {
     if (error instanceof WorkspaceWriteDenied) {

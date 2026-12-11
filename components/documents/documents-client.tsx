@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -25,17 +25,25 @@ interface DocumentsClientProps {
   workspaceId: string;
   initialDocuments: DocumentItem[];
   canWrite: boolean;
+  initialQuery: string;
+  initialSort: string;
+  page: number;
+  hasMore: boolean;
 }
 
 export default function DocumentsClient({
   workspaceId,
   initialDocuments,
   canWrite,
+  initialQuery,
+  initialSort,
+  page,
+  hasMore,
 }: DocumentsClientProps) {
   const [documents, setDocuments] = useState(initialDocuments);
   const [createOpen, setCreateOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("recent");
+  const [query, setQuery] = useState(initialQuery);
+  const [sort, setSort] = useState(initialSort);
   const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
@@ -43,6 +51,8 @@ export default function DocumentsClient({
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  useEffect(() => { setDocuments(initialDocuments); }, [initialDocuments]);
+  useEffect(() => { setQuery(initialQuery); setSort(initialSort); }, [initialQuery, initialSort]);
 
   async function upload(file: File) {
     setUploadError("");
@@ -68,7 +78,7 @@ export default function DocumentsClient({
     } catch (err) { setError(err instanceof Error ? err.message : "Could not delete this document."); }
     finally { setDeleting(false); }
   };
-  const filtered = documents.filter((doc) => doc.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a, b) => sort === "name" ? a.title.localeCompare(b.title) : Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const pageUrl = (nextPage: number) => `/dashboard/documents?${new URLSearchParams({ q: initialQuery, sort: initialSort, page: String(nextPage) })}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -81,14 +91,14 @@ export default function DocumentsClient({
       {canWrite && <p className="text-sm text-muted-foreground">Upload any file up to 10 MB. Uploaded files are available to workspace members.</p>}
       {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
 
-      {documents.length > 0 && <div className="flex flex-wrap items-end gap-4"><div className="w-full max-w-sm"><label htmlFor="document-search" className="text-sm font-medium">Search documents</label><Input id="document-search" type="search" className="mt-1" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title" /></div><div><label htmlFor="document-sort" className="text-sm font-medium">Sort by</label><select id="document-sort" value={sort} onChange={(event) => setSort(event.target.value)} className="mt-1 block h-9 rounded-md border bg-background px-3 text-sm"><option value="recent">Recently updated</option><option value="name">Name</option></select></div></div>}
+      <form action="/dashboard/documents" className="flex flex-wrap items-end gap-4"><div className="w-full max-w-sm"><label htmlFor="document-search" className="text-sm font-medium">Search documents</label><Input id="document-search" name="q" type="search" className="mt-1" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title" /></div><div><label htmlFor="document-sort" className="text-sm font-medium">Sort by</label><select id="document-sort" name="sort" value={sort} onChange={(event) => setSort(event.target.value)} className="mt-1 block h-9 rounded-md border bg-background px-3 text-sm"><option value="recent">Recently updated</option><option value="name">Name</option></select></div><Button type="submit" variant="outline">Apply</Button></form>
       {documents.length === 0 ? (
         <p className="text-muted-foreground">
-          {canWrite ? "No documents yet. Create your first document to get started." : "No documents in this workspace yet."}
+          {initialQuery ? "No documents match your search." : canWrite ? "No documents on this page." : "No documents on this page."}
         </p>
-      ) : filtered.length === 0 ? <p role="status" className="text-muted-foreground">No documents match your search.</p> : (
+      ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((doc) => (
+          {documents.map((doc) => (
             <Card key={doc.id}>
               <CardHeader>
                 <CardTitle>
@@ -130,6 +140,7 @@ export default function DocumentsClient({
           ))}
         </div>
       )}
+      {(page > 0 || hasMore) && <div className="flex gap-2"><Button type="button" variant="outline" disabled={page === 0} onClick={() => router.push(pageUrl(page - 1))}>Previous</Button><Button type="button" variant="outline" disabled={!hasMore} onClick={() => router.push(pageUrl(page + 1))}>Next</Button></div>}
 
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) { setDeleteTarget(null); setError(""); } }}>
         <DialogContent><DialogTitle>Delete document?</DialogTitle><DialogDescription className="mt-2 text-sm text-muted-foreground">“{deleteTarget?.title}” and its links will be permanently deleted.</DialogDescription>{error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}<DialogFooter><Button variant="outline" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</Button><Button variant="destructive" disabled={deleting} onClick={() => { if (deleteTarget) void handleDelete(deleteTarget.id); }}>{deleting ? "Deleting..." : "Delete document"}</Button></DialogFooter></DialogContent>

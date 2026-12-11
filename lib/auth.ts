@@ -21,6 +21,6 @@ export async function auth() {
     };
   } catch (error) {
     logger.error("Failed to resolve authenticated Clerk user", { error });
-    return null;
+    throw error;
   }
 }

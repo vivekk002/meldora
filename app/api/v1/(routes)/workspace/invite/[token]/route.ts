@@ -65,7 +65,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     const identity = await currentUser();
     const email = identity?.primaryEmailAddress;
-    if (email?.verification?.status !== "verified" || invitation.email.toLowerCase() !== email.emailAddress.toLowerCase() || email.emailAddress.toLowerCase() !== session.user.email?.toLowerCase()) {
+    if (email?.verification?.status !== "verified" || invitation.email.toLowerCase() !== email.emailAddress.toLowerCase()) {
       return NextResponse.json(
         { error: "This invitation is for a different email address" },
         { status: 403 },

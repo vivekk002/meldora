@@ -6,9 +6,13 @@ import { Prisma } from "@prisma/client";
 
 type AppItem = { id: string; readAt: Date | null; createdAt: Date; actor: string | null; workspaceId: string; workspace: string; type: string; title: string | null; resourceId: string | null; messageCount: number };
 
-export async function GET() {
+export async function GET(request?: Request) {
   const session = await auth();
   if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const pageText = request ? new URL(request.url).searchParams.get("page") : null;
+  const page = pageText && /^\d{1,3}$/.test(pageText) ? Math.min(Number(pageText), 100) : 0;
+  const pageSize = 30;
+  const fetchLimit = (page + 1) * pageSize + 1;
   const scope = {
     recipientId: session.user.id,
     workspace: { members: { some: { userId: session.user.id } } },
@@ -19,7 +23,7 @@ export async function GET() {
   };
   const identity = await currentUser();
   const email = identity?.primaryEmailAddress;
-  const verifiedEmail = email?.verification?.status === "verified" && email.emailAddress.toLowerCase() === session.user.email?.toLowerCase() ? email.emailAddress : null;
+  const verifiedEmail = email?.verification?.status === "verified" ? email.emailAddress : null;
   const accessible = Prisma.sql`n."recipientId" = ${session.user.id}
     AND EXISTS (SELECT 1 FROM "WorkspaceMember" wm WHERE wm."workspaceId" = n."workspaceId" AND wm."userId" = ${session.user.id})
     AND CASE
@@ -34,27 +38,28 @@ export async function GET() {
   const [items, unread, invitations, appItems, appUnread] = await Promise.all([
     prisma.notification.findMany({
       where: scope,
-      orderBy: { createdAt: "desc" }, take: 30,
+      orderBy: { createdAt: "desc" }, take: fetchLimit,
       include: { activity: { include: { user: { select: { name: true } }, task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } } }, workspace: { select: { name: true } } },
     }),
     prisma.notification.count({ where: { ...scope, readAt: null } }),
     verifiedEmail ? prisma.invitation.findMany({
       where: { email: { equals: verifiedEmail, mode: "insensitive" }, expiresAt: { gt: new Date() }, workspace: { members: { none: { userId: session.user.id } } } },
       select: { id: true, token: true, createdAt: true, workspace: { select: { name: true } } },
-      orderBy: { createdAt: "desc" }, take: 30,
+      orderBy: { createdAt: "desc" }, take: fetchLimit,
     }) : Promise.resolve([]),
-    prisma.$queryRaw<AppItem[]>`SELECT n."id", n."readAt", n."updatedAt" AS "createdAt", actor."name" AS "actor", n."workspaceId", w."name" AS "workspace", n."type", n."messageCount", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN d."title" ELSE COALESCE(t."title", dec."title", c."name") END AS "title", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN n."documentId" ELSE COALESCE(n."taskId", n."decisionId", n."channelId") END AS "resourceId" ${joins} WHERE ${accessible} ORDER BY n."updatedAt" DESC, n."id" DESC LIMIT 30`,
+    prisma.$queryRaw<AppItem[]>`SELECT n."id", n."readAt", n."updatedAt" AS "createdAt", actor."name" AS "actor", n."workspaceId", w."name" AS "workspace", n."type", n."messageCount", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN d."title" ELSE COALESCE(t."title", dec."title", c."name") END AS "title", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN n."documentId" ELSE COALESCE(n."taskId", n."decisionId", n."channelId") END AS "resourceId" ${joins} WHERE ${accessible} ORDER BY n."updatedAt" DESC, n."id" DESC LIMIT ${fetchLimit}`,
     prisma.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) AS "count" ${joins} WHERE ${accessible} AND n."readAt" IS NULL`,
   ]);
   const invitationCount = verifiedEmail ? await prisma.invitation.count({ where: { email: { equals: verifiedEmail, mode: "insensitive" }, expiresAt: { gt: new Date() }, workspace: { members: { none: { userId: session.user.id } } } } }) : 0;
   const newItems = appItems.map((item) => ({ ...item, actor: item.actor || "A teammate", title: item.title || "", href: item.type === "CHAT_MESSAGE" ? `/dashboard/chat?channel=${encodeURIComponent(item.resourceId!)}` : item.type === "TASK_STATUS" ? `/dashboard/tasks?task=${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DOCUMENT_") ? `/dashboard/documents/${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DECISION_") ? `/dashboard/decisions?decision=${encodeURIComponent(item.resourceId!)}` : "/dashboard/team", source: "app" }));
-  return NextResponse.json({ unread: unread + invitationCount + Number(appUnread[0]?.count ?? 0), items: [...invitations.map((inv) => ({ id: inv.id, readAt: null, createdAt: inv.createdAt, actor: "", workspaceId: null, workspace: inv.workspace.name, type: "INVITATION", title: "", href: `/invite/${encodeURIComponent(inv.token)}` })), ...newItems, ...items.map((n) => ({
+  const combined = [...invitations.map((inv) => ({ id: inv.id, readAt: null, createdAt: inv.createdAt, actor: "", workspaceId: null, workspace: inv.workspace.name, type: "INVITATION", title: "", href: `/invite/${encodeURIComponent(inv.token)}` })), ...newItems, ...items.map((n) => ({
     id: n.id, readAt: n.readAt, createdAt: n.createdAt,
     actor: n.activity.user.name || "A teammate", workspaceId: n.workspaceId, workspace: n.workspace.name,
     type: n.activity.type,
     title: n.activity.task?.title ?? n.activity.document?.title,
     href: n.activity.task ? `/dashboard/tasks?task=${encodeURIComponent(n.activity.task.id)}` : `/dashboard/documents/${encodeURIComponent(n.activity.document!.id)}`,
-  }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 30) });
+  }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
+  return NextResponse.json({ unread: unread + invitationCount + Number(appUnread[0]?.count ?? 0), items: combined.slice(page * pageSize, (page + 1) * pageSize), hasMore: combined.length > (page + 1) * pageSize });
 }
 
 export async function PATCH(request: Request) {

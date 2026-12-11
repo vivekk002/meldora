@@ -31,6 +31,7 @@ export default function AddTaskDialogue({
   const [status, setStatus] = useState("TODO");
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   if (!open) return null;
 
@@ -44,6 +45,7 @@ export default function AddTaskDialogue({
 
   const submit = async () => {
     if (!title.trim()) return;
+    setError("");
     setLoading(true);
     try {
       const res = await fetch("/api/v1/tasks", {
@@ -61,7 +63,9 @@ export default function AddTaskDialogue({
         reset();
         setOpen(false);
         onCreated();
-      }
+      } else throw new Error((await res.json().catch(() => null))?.error || "Could not create the task.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not create the task.");
     } finally {
       setLoading(false);
     }
@@ -74,6 +78,7 @@ export default function AddTaskDialogue({
           Add a new Task
         </DialogTitle>
         <DialogDescription className="mb-4 text-sm text-muted-foreground">Add the details your team needs to get started.</DialogDescription>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="new-task-title">Title</Label>

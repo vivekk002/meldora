@@ -41,9 +41,14 @@ export async function POST(req: NextRequest) {
 
     const existingUser = await auth();
     if (existingUser) {
+      const verifiedEmail = identity.primaryEmailAddress?.verification?.status === "verified" ? email : undefined;
+      if (verifiedEmail && verifiedEmail !== existingUser.user.email?.toLowerCase()) {
+        const owner = await prisma.user.findUnique({ where: { email: verifiedEmail }, select: { id: true } });
+        if (owner && owner.id !== existingUser.user.id) return NextResponse.json({ error: "An account with this email already exists" }, { status: 409 });
+      }
       await prisma.user.update({
         where: { id: existingUser.user.id },
-        data: { image: identity.hasImage ? identity.imageUrl : null, name: [identity.firstName, identity.lastName].filter(Boolean).join(" ") || null },
+        data: { image: identity.hasImage ? identity.imageUrl : null, name: [identity.firstName, identity.lastName].filter(Boolean).join(" ") || null, ...(verifiedEmail ? { email: verifiedEmail } : {}) },
       });
       return NextResponse.json({ message: "User already registered" });
     }

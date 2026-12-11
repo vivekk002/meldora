@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { deleteGitHubSecret, getGitHubSecret, putGitHubSecret } from "./secrets";
 import { githubRequest, type GitHubUserData } from "./api";
+import { logger } from "@/lib/logger";
 
 type OAuthTokenResponse = {
   access_token?: string;
@@ -120,18 +121,24 @@ export async function getGitHubUserAccessToken(authorization: {
   if (!authorization.refreshTokenSecretRef || (authorization.refreshTokenExpiresAt && authorization.refreshTokenExpiresAt <= new Date())) {
     throw new Error("GitHub authorization has expired");
   }
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "GitHubUserAuthorization" WHERE id = ${authorization.id} FOR UPDATE`;
-    const current = await tx.gitHubUserAuthorization.findUniqueOrThrow({ where: { id: authorization.id } });
-    if (current.revokedAt) throw new Error("GitHub authorization has been revoked");
-    if (!current.accessTokenExpiresAt || current.accessTokenExpiresAt.getTime() > Date.now() + 60_000) return getGitHubSecret(current.accessTokenSecretRef);
-    if (!current.refreshTokenSecretRef || (current.refreshTokenExpiresAt && current.refreshTokenExpiresAt <= new Date())) throw new Error("GitHub authorization has expired");
-    const oldRefresh = await getGitHubSecret(current.refreshTokenSecretRef);
-    const tokens = await refreshGitHubUserToken(oldRefresh);
-    const accessRef = await putGitHubSecret(tokens.access_token);
-    let refreshRef: string | null = null;
-    try {
-      if (tokens.refresh_token) refreshRef = await putGitHubSecret(tokens.refresh_token);
+  const createdRefs: string[] = [];
+  let refreshed: { token: string; staleRefs: string[] };
+  try {
+    refreshed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "GitHubUserAuthorization" WHERE id = ${authorization.id} FOR UPDATE`;
+      const current = await tx.gitHubUserAuthorization.findUniqueOrThrow({ where: { id: authorization.id } });
+      if (current.revokedAt) throw new Error("GitHub authorization has been revoked");
+      if (!current.accessTokenExpiresAt || current.accessTokenExpiresAt.getTime() > Date.now() + 60_000) return { token: await getGitHubSecret(current.accessTokenSecretRef), staleRefs: [] };
+      if (!current.refreshTokenSecretRef || (current.refreshTokenExpiresAt && current.refreshTokenExpiresAt <= new Date())) throw new Error("GitHub authorization has expired");
+      const oldRefresh = await getGitHubSecret(current.refreshTokenSecretRef);
+      const tokens = await refreshGitHubUserToken(oldRefresh);
+      const accessRef = await putGitHubSecret(tokens.access_token);
+      createdRefs.push(accessRef);
+      let refreshRef: string | null = null;
+      if (tokens.refresh_token) {
+        refreshRef = await putGitHubSecret(tokens.refresh_token);
+        createdRefs.push(refreshRef);
+      }
       await tx.gitHubUserAuthorization.update({
         where: { id: authorization.id },
         data: {
@@ -142,11 +149,13 @@ export async function getGitHubUserAccessToken(authorization: {
           verifiedAt: new Date(),
         },
       });
-      return tokens.access_token;
-    } catch (error) {
-      await deleteGitHubSecret(accessRef).catch(() => undefined);
-      if (refreshRef) await deleteGitHubSecret(refreshRef).catch(() => undefined);
-      throw error;
-    }
-  }, { timeout: 30000 });
+      return { token: tokens.access_token, staleRefs: [current.accessTokenSecretRef, current.refreshTokenSecretRef].filter((ref): ref is string => Boolean(ref)) };
+    }, { timeout: 30000 });
+  } catch (error) {
+    await Promise.allSettled(createdRefs.map((ref) => deleteGitHubSecret(ref)));
+    throw error;
+  }
+  const cleanup = await Promise.allSettled(refreshed.staleRefs.map((ref) => deleteGitHubSecret(ref)));
+  if (cleanup.some((result) => result.status === "rejected")) logger.warn("Could not remove one or more old GitHub token secrets");
+  return refreshed.token;
 }

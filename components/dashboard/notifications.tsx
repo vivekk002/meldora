@@ -31,14 +31,16 @@ export function Notifications() {
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch("/api/v1/notifications", { cache: "no-store" });
+      const response = await fetch(`/api/v1/notifications?page=${page}`, { cache: "no-store" });
       if (!response.ok) throw new Error();
       const data = await response.json();
-      setItems(data.items); setUnread(data.unread); setError(false);
+      setItems(data.items); setUnread(data.unread); setHasMore(data.hasMore); setError(false);
     } catch { setError(true); } finally { setLoaded(true); }
-  }, []);
+  }, [page]);
   useEffect(() => {
     void refresh();
     const listener = () => void refresh();
@@ -51,9 +53,11 @@ export function Notifications() {
       if (item.type === "INVITATION") { router.push(item.href); return; }
       const switchResponse = await fetch("/api/v1/workspace/active", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId: item.workspaceId }) });
       if (!switchResponse.ok) throw new Error();
-      const response = await fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id, source: item.source }) });
-      if (!response.ok) throw new Error();
-      await refresh();
+      if (item.type !== "CHAT_MESSAGE") {
+        const response = await fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id, source: item.source }) });
+        if (!response.ok) throw new Error();
+        await refresh();
+      }
       window.location.assign(item.href);
     } catch { setError(true); }
   }
@@ -73,6 +77,7 @@ export function Notifications() {
         <span className={item.readAt ? "text-muted-foreground" : "font-medium"}>{description(item)}</span>
         <span className="block text-xs text-muted-foreground">{item.workspace}</span>
       </DropdownMenuItem>)}
+      {(page > 0 || hasMore) && <div className="flex justify-between gap-2 border-t p-2"><Button type="button" size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Newer</Button><Button type="button" size="sm" variant="outline" disabled={!hasMore} onClick={() => setPage((current) => current + 1)}>Older</Button></div>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }

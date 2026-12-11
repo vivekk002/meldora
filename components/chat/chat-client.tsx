@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { format } from "date-fns";
 import { FileText, Menu, Paperclip, Plus, Send, X } from "lucide-react";
 import Link from "next/link";
@@ -12,6 +12,7 @@ import CreateChannelDialog from "./create-channel-dialog";
 import { useAuth } from "@clerk/nextjs";
 import { io, type Socket } from "socket.io-client";
 import { DocumentPicker } from "./document-picker";
+import { fillChatHistoryGap } from "@/lib/chat-history";
 
 interface ChannelItem {
   id: string;
@@ -55,6 +56,9 @@ export default function ChatClient({
   const [connected, setConnected] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const [olderMessagesError, setOlderMessagesError] = useState("");
   const [showChannels, setShowChannels] = useState(!initialChannels.length);
   const socketRef = useRef<Socket | null>(null);
   const { getToken } = useAuth();
@@ -62,6 +66,22 @@ export default function ChatClient({
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const selectedRef = useRef(selectedId);
+  const historyLoadedRef = useRef(false);
+  const hasOlderRef = useRef(false);
+  const previousScrollRef = useRef<{ height: number; top: number } | null>(null);
+  const messagesRef = useRef<MessageItem[]>([]);
+  const readBoundary = useRef<{ through: string; since: string } | null>(null);
+
+  useLayoutEffect(() => { messagesRef.current = messages; }, [messages]);
+
+  const markReadWhenCovered = useCallback((channelId: string, oldest: MessageItem | undefined, hasMore: boolean) => {
+    const boundary = readBoundary.current;
+    if (!boundary || (hasMore && (!oldest || oldest.createdAt > boundary.since))) return;
+    readBoundary.current = null;
+    void fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channelId, through: boundary.through }) })
+      .then((response) => { if (response.ok) window.dispatchEvent(new Event("notifications:refresh")); else if (selectedRef.current === channelId && !readBoundary.current) readBoundary.current = boundary; })
+      .catch(() => { if (selectedRef.current === channelId && !readBoundary.current) readBoundary.current = boundary; });
+  }, []);
 
   // Reconcile durable message history on connection and after change events.
   useEffect(() => {
@@ -69,6 +89,14 @@ export default function ChatClient({
     setMessages([]);
     setError("");
     setLoadError("");
+    setHasOlderMessages(false);
+    hasOlderRef.current = false;
+    setLoadingOlderMessages(false);
+    setOlderMessagesError("");
+    historyLoadedRef.current = false;
+    messagesRef.current = [];
+    readBoundary.current = null;
+    previousScrollRef.current = null;
     setConnected(false);
     stickToBottom.current = true;
     setLoadingMessages(Boolean(selectedId));
@@ -91,19 +119,42 @@ export default function ChatClient({
           return;
         }
         if (!res.ok) throw new Error();
-        const data: MessageItem[] = await res.json();
+        let data: MessageItem[] = await res.json();
+        let pageHasMore = res.headers.get("X-Messages-Has-More") === "true";
+        if (historyLoadedRef.current && messagesRef.current.length && data.length) {
+          const known = new Set(messagesRef.current.map((message) => message.id));
+          const reconciled = await fillChatHistoryGap(data, pageHasMore, known, async (before) => {
+            const olderResponse = await fetch(`/api/v1/channels/${encodeURIComponent(selectedId)}/messages?before=${encodeURIComponent(before)}`, { cache: "no-store", signal: controller.signal });
+            if (!olderResponse.ok) throw new Error("Could not reconcile messages");
+            return { items: await olderResponse.json() as MessageItem[], hasMore: olderResponse.headers.get("X-Messages-Has-More") === "true" };
+          });
+          data = reconciled.items;
+          pageHasMore = reconciled.hasMore;
+        }
         if (!cancelled && version === requestVersion) {
-          setMessages((previous) => JSON.stringify(previous) === JSON.stringify(data) ? previous : data);
+          if (!historyLoadedRef.current) { hasOlderRef.current = res.headers.get("X-Messages-Has-More") === "true"; setHasOlderMessages(hasOlderRef.current); }
+          setMessages((previous) => {
+            if (!historyLoadedRef.current) return JSON.stringify(previous) === JSON.stringify(data) ? previous : data;
+            const merged = new Map(previous.map((message) => [message.id, message]));
+            data.forEach((message) => merged.set(message.id, message));
+            return [...merged.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+          });
           setLoadError("");
           setLoadingMessages(false);
           const through = res.headers.get("X-Messages-Read-Through");
-          if (through) void fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channelId: selectedId, through }), signal: controller.signal }).then((response) => { if (response.ok) window.dispatchEvent(new Event("notifications:refresh")); }).catch(() => {});
+          const since = res.headers.get("X-Messages-Unread-Since");
+          if (through && since) {
+            readBoundary.current = { through, since };
+            const oldest = historyLoadedRef.current && messagesRef.current[0] && (!data[0] || messagesRef.current[0].createdAt < data[0].createdAt) ? messagesRef.current[0] : data[0];
+            markReadWhenCovered(selectedId, oldest, historyLoadedRef.current ? hasOlderRef.current : pageHasMore);
+          }
         }
       } catch {
         if (!cancelled && version === requestVersion) { setLoadError("Unable to load messages. Reconnect or choose the channel again."); setLoadingMessages(false); }
       }
     };
     void load();
+    const reconciliationTimer = setInterval(() => void load(), 15000);
     setTypingUsers([]);
     lastTypingRef.current = 0;
     const socket = io(window.location.origin, {
@@ -144,11 +195,12 @@ export default function ChatClient({
       cancelled = true;
       controller.abort();
       if (retryTimer) clearTimeout(retryTimer);
+      clearInterval(reconciliationTimer);
       typingTimers.forEach(clearTimeout);
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = null;
     };
-  }, [selectedId, getToken]);
+  }, [selectedId, getToken, markReadWhenCovered]);
 
   function updateInput(value: string) {
     if (!selectedId || !canWrite) return;
@@ -162,10 +214,13 @@ export default function ChatClient({
     }
   }
 
-  // Scroll to bottom when messages change
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = scrollAreaRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
-    if (viewport && stickToBottom.current) viewport.scrollTop = viewport.scrollHeight;
+    if (!viewport) return;
+    if (previousScrollRef.current) {
+      viewport.scrollTop = viewport.scrollHeight - previousScrollRef.current.height + previousScrollRef.current.top;
+      previousScrollRef.current = null;
+    } else if (stickToBottom.current) viewport.scrollTop = viewport.scrollHeight;
   }, [messages]);
 
   const selectChannel = (id: string) => {
@@ -175,6 +230,35 @@ export default function ChatClient({
     setConnected(false);
     setSelectedId(id);
     setShowChannels(false);
+  };
+
+  const loadOlderMessages = async () => {
+    if (!selectedId || !messages.length || loadingOlderMessages) return;
+    const channelId = selectedId;
+    setLoadingOlderMessages(true);
+    setOlderMessagesError("");
+    try {
+      const cursor = encodeURIComponent(messages[0].id);
+      const response = await fetch(`/api/v1/channels/${encodeURIComponent(channelId)}/messages?before=${cursor}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load older messages.");
+      const older: MessageItem[] = await response.json();
+      if (selectedRef.current !== channelId) return;
+      historyLoadedRef.current = true;
+      stickToBottom.current = false;
+      const viewport = scrollAreaRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
+      if (viewport && older.length) previousScrollRef.current = { height: viewport.scrollHeight, top: viewport.scrollTop };
+      hasOlderRef.current = response.headers.get("X-Messages-Has-More") === "true";
+      setHasOlderMessages(hasOlderRef.current);
+      markReadWhenCovered(channelId, older[0] ?? messagesRef.current[0], hasOlderRef.current);
+      setMessages((current) => {
+        const ids = new Set(current.map((message) => message.id));
+        return [...older.filter((message) => !ids.has(message.id)), ...current];
+      });
+    } catch {
+      if (selectedRef.current === channelId) setOlderMessagesError("Could not load older messages. Please try again.");
+    } finally {
+      if (selectedRef.current === channelId) setLoadingOlderMessages(false);
+    }
   };
 
   const send = useCallback(async () => {
@@ -193,7 +277,6 @@ export default function ChatClient({
     if (res.ok) {
       const message: MessageItem = await res.json();
       sendingSocket?.emit("typing", false);
-      sendingSocket?.emit("message:created", message.id);
       lastTypingRef.current = 0;
       setDrafts((current) => current[selectedId]?.trim() === content ? { ...current, [selectedId]: "" } : current);
       setAttachments((current) => current[selectedId]?.id === attachment?.id ? { ...current, [selectedId]: undefined } : current);
@@ -275,6 +358,8 @@ export default function ChatClient({
                 No messages yet. Say hello!
               </p>
             )}
+            {hasOlderMessages && <Button type="button" variant="outline" size="sm" className="self-center" disabled={loadingOlderMessages} onClick={() => void loadOlderMessages()}>{loadingOlderMessages ? "Loading..." : "Load older messages"}</Button>}
+            {olderMessagesError && <p role="alert" className="text-sm text-destructive text-center">{olderMessagesError}</p>}
             {messages.map((m) => {
               const own = m.author.id === currentUserId;
               return (

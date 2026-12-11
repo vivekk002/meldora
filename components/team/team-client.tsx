@@ -58,6 +58,7 @@ export default function TeamClient({
   const [revokeTarget, setRevokeTarget] = useState<InvitationItem | null>(null);
   const [revokeError, setRevokeError] = useState("");
   const [revoking, setRevoking] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   const revokeInvitation = async () => {
     if (!revokeTarget) return;
@@ -78,35 +79,38 @@ export default function TeamClient({
 
   const reloadMembers = async () => {
     const res = await fetch("/api/v1/workspace");
-    if (res.ok) {
-      const data = await res.json();
-      setMembers(data.members);
-    }
+    if (!res.ok) throw new Error("Changes were saved, but the team list could not be refreshed.");
+    const data = await res.json();
+    setMembers(data.members);
   };
 
   const reloadInvitations = async () => {
     const res = await fetch("/api/v1/workspace/invite");
-    if (res.ok) setInvitations(await res.json());
+    if (!res.ok) throw new Error("The invitation list could not be refreshed.");
+    setInvitations(await res.json());
   };
 
   const changeRole = async (memberId: string, role: string) => {
-    await fetch(`/api/v1/workspace/members/${memberId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
-    });
-    reloadMembers();
+    setActionError("");
+    try {
+      const response = await fetch(`/api/v1/workspace/members/${memberId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || "Could not change the role.");
+      await reloadMembers();
+    } catch (error) { setActionError(error instanceof Error ? error.message : "Could not change the role."); }
   };
 
   const removeMember = async (memberId: string) => {
-    const res = await fetch(`/api/v1/workspace/members/${memberId}`, {
-      method: "DELETE",
-    });
-    if (res.ok) reloadMembers();
+    setActionError("");
+    try {
+      const res = await fetch(`/api/v1/workspace/members/${memberId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Could not remove the member.");
+      await reloadMembers();
+    } catch (error) { setActionError(error instanceof Error ? error.message : "Could not remove the member."); }
   };
 
   const createInvite = async () => {
     if (!inviteEmail.trim()) return;
+    setActionError("");
     setLoading(true);
     try {
       const res = await fetch("/api/v1/workspace/invite", {
@@ -118,8 +122,10 @@ export default function TeamClient({
         const data = await res.json();
         setInviteUrl(data.inviteUrl);
         setInviteEmail("");
-        reloadInvitations();
-      }
+        await reloadInvitations();
+      } else throw new Error((await res.json().catch(() => null))?.error || "Could not create the invitation.");
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not create the invitation.");
     } finally {
       setLoading(false);
     }
@@ -137,6 +143,7 @@ export default function TeamClient({
 
   return (
     <div className="flex flex-col gap-6">
+      {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold">Team</h1>
@@ -281,6 +288,7 @@ export default function TeamClient({
               Invite Member
             </DialogTitle>
             <DialogDescription className="mb-4 text-sm text-muted-foreground">Invite someone to join this workspace.</DialogDescription>
+            {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
             {inviteUrl ? (
               <div className="flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">

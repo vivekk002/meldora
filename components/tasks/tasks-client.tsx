@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Button } from "../ui/button";
@@ -14,15 +14,23 @@ export default function TasksClient({
   initialTasks,
   selectedTaskId,
   canWrite,
+  page,
+  hasMore,
+  initialPriority,
+  initialStatus,
 }: {
   initialTasks: TaskItem[];
   selectedTaskId?: string;
   canWrite: boolean;
+  page: number;
+  hasMore: boolean;
+  initialPriority: string;
+  initialStatus: string;
 }) {
   const router = useRouter();
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
-  const [priority, setPriority] = useState("all");
-  const [status, setStatus] = useState("all");
+  const priority = initialPriority;
+  const status = initialStatus;
   const [addOpen, setAddOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [dismissedTaskId, setDismissedTaskId] = useState<string | null>(null);
@@ -32,25 +40,11 @@ export default function TasksClient({
       : null;
   const activeTask = taskFromUrl ?? selectedTask;
 
-  const reload = async () => {
-    const res = await fetch("/api/v1/tasks");
-    if (res.ok) {
-      const data: TaskItem[] = await res.json();
-      setTasks(data);
-      setSelectedTask((prev) => {
-        if (!prev) return prev;
-        return data.find((t) => t.id === prev.id) ?? prev;
-      });
-    }
-  };
+  useEffect(() => { setTasks(initialTasks); }, [initialTasks]);
+  const reload = () => router.refresh();
+  const navigate = (nextPage: number, nextPriority = priority, nextStatus = status) => router.push(`/dashboard/tasks?${new URLSearchParams({ page: String(nextPage), priority: nextPriority, status: nextStatus })}`);
 
-  const filtered = useMemo(() => {
-    return tasks.filter((t) => {
-      if (priority !== "all" && t.priority !== priority) return false;
-      if (status !== "all" && t.status !== status) return false;
-      return true;
-    });
-  }, [tasks, priority, status]);
+  const filtered = tasks.filter((t) => (priority === "all" || t.priority === priority) && (status === "all" || t.status === status));
 
   return (
     <div>
@@ -59,12 +53,9 @@ export default function TasksClient({
         <Filters
           priority={priority}
           status={status}
-          onPriorityChange={setPriority}
-          onStatusChange={setStatus}
-          onClear={() => {
-            setPriority("all");
-            setStatus("all");
-          }}
+          onPriorityChange={(value) => navigate(0, value, status)}
+          onStatusChange={(value) => navigate(0, priority, value)}
+          onClear={() => navigate(0, "all", "all")}
         />
       </div>
 
@@ -85,6 +76,7 @@ export default function TasksClient({
           ))}
         </div>
       )}
+      {(page > 0 || hasMore) && <div className="mt-5 flex gap-2"><Button type="button" variant="outline" disabled={page === 0} onClick={() => navigate(page - 1)}>Previous</Button><Button type="button" variant="outline" disabled={!hasMore} onClick={() => navigate(page + 1)}>Next</Button></div>}
 
       <AddTaskDialogue open={addOpen} setOpen={setAddOpen} onCreated={reload} />
 

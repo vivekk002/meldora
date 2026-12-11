@@ -38,26 +38,30 @@ export default function DocumentEditor({
   updatedAt,
 }: DocumentEditorProps) {
   const [title, setTitle] = useState(initialTitle);
-  const [status, setStatus] = useState<"saved" | "unsaved" | "saving" | "error">("saved");
+  const [status, setStatus] = useState<"saved" | "unsaved" | "saving" | "error" | "conflict">("saved");
   const [lastSaved, setLastSaved] = useState(updatedAt);
   const [, setSelectionVersion] = useState(0);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const latest = useRef({ title: initialTitle, content: initialContent, version: 0 });
   const savedVersion = useRef(0);
+  const serverVersion = useRef(updatedAt);
+  const conflict = useRef(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const flushRef = useRef<() => Promise<void>>(async () => {});
 
   flushRef.current = async () => {
-    if (inFlight.current || latest.current.version === savedVersion.current || !canWrite) return;
+    if (inFlight.current || latest.current.version === savedVersion.current || !canWrite || conflict.current) return;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     const snapshot = { ...latest.current };
     inFlight.current = true;
     if (mounted.current) setStatus("saving");
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: snapshot.title, content: snapshot.content }) });
+      const response = await fetch(`/api/v1/documents/${documentId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: snapshot.title, content: snapshot.content, expectedUpdatedAt: serverVersion.current }) });
+      if (response.status === 409) { conflict.current = true; if (mounted.current) setStatus("conflict"); inFlight.current = false; return; }
       if (!response.ok) throw new Error("Save failed");
       const result = await response.json();
+      serverVersion.current = result.updatedAt;
       savedVersion.current = snapshot.version;
       if (mounted.current) { setLastSaved(result.updatedAt); setStatus(latest.current.version === snapshot.version ? "saved" : "unsaved"); }
     } catch {
@@ -71,7 +75,7 @@ export default function DocumentEditor({
 
   function scheduleSave(update: Partial<{ title: string; content: string }>) {
     latest.current = { ...latest.current, ...update, version: latest.current.version + 1 };
-    setStatus("unsaved");
+    setStatus(conflict.current ? "conflict" : "unsaved");
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => void flushRef.current(), 1000);
   }
@@ -125,11 +129,11 @@ export default function DocumentEditor({
           placeholder="Untitled document"
           readOnly={!canWrite}
         />
-        {canWrite && <Button onClick={() => void flushRef.current()} disabled={status === "saving" || status === "saved"}>
+        {canWrite && <Button onClick={() => void flushRef.current()} disabled={status === "saving" || status === "saved" || status === "conflict"}>
           {status === "saving" ? "Saving..." : status === "error" ? "Retry save" : "Save"}
         </Button>}
       </div>
-      {canWrite && <p role={status === "error" ? "alert" : "status"} className={`text-sm ${status === "error" ? "text-destructive" : "text-muted-foreground"}`}>{status === "saved" ? "Saved" : status === "saving" ? "Saving changes..." : status === "error" ? "Could not save your changes. Retry before leaving." : "Unsaved changes"}</p>}
+      {canWrite && <p role={status === "error" || status === "conflict" ? "alert" : "status"} className={`text-sm ${status === "error" || status === "conflict" ? "text-destructive" : "text-muted-foreground"}`}>{status === "saved" ? "Saved" : status === "saving" ? "Saving changes..." : status === "conflict" ? "This document changed elsewhere. Copy your changes, then reload to see the latest version." : status === "error" ? "Could not save your changes. Retry before leaving." : "Unsaved changes"}</p>}
 
       <div className="border rounded-lg bg-background">
         {canWrite && <div className="flex flex-wrap items-center gap-1 border-b p-2">

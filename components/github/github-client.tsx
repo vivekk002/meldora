@@ -44,6 +44,9 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
   const [options, setOptions] = useState<Option[]>([]);
   const [targetType, setTargetType] = useState<"task" | "decision">("task");
   const [targetId, setTargetId] = useState("");
+  const [targetQuery, setTargetQuery] = useState("");
+  const [targetPage, setTargetPage] = useState(0);
+  const [targetHasMore, setTargetHasMore] = useState(false);
   const [search, setSearch] = useState("");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -87,11 +90,12 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
     if (view !== "detail" || !repositoryId || !repositoryAvailable || !data?.canWrite || tab !== "pull-requests") return;
     const controller = new AbortController();
     setOptions([]); setTargetId("");
-    void request(targetType === "task" ? "/api/v1/tasks" : "/api/v1/decisions?page=0", { signal: controller.signal })
-      .then((result: Option[]) => { if (!controller.signal.aborted) setOptions(result); })
+    const params = new URLSearchParams({ kind: targetType === "task" ? "task" : "linkable-decision", q: targetQuery, page: String(targetPage) });
+    void request(`/api/v1/decisions/options?${params}`, { signal: controller.signal })
+      .then((result: { items: Option[]; hasMore: boolean }) => { if (!controller.signal.aborted) { setOptions(result.items); setTargetHasMore(result.hasMore); } })
       .catch(() => { if (!controller.signal.aborted) setDetailError("Unable to load workspace items for linking."); });
     return () => controller.abort();
-  }, [view, repositoryId, repositoryAvailable, data?.canWrite, tab, targetType, refreshKey]);
+  }, [view, repositoryId, repositoryAvailable, data?.canWrite, tab, targetType, targetQuery, targetPage, refreshKey]);
 
   async function authorize() {
     setBusy("auth"); setError("");
@@ -155,7 +159,7 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} tabIndex={0} className="pt-6">
           <div className="mb-4"><h2 className="text-lg font-medium">{tabs.find((item) => item.id === tab)?.label}</h2><p className="mt-1 text-sm text-muted-foreground">Showing up to 50 recent results.</p></div>
           {detailError && <div role="alert" className="mb-4 rounded-md border border-destructive/30 p-3 text-sm text-destructive">{detailError} <button type="button" className="underline" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button></div>}
-          {tab === "pull-requests" && data.canWrite && <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg bg-muted/50 p-4"><label className="space-y-1 text-sm"><span className="block text-muted-foreground">Link pull requests to</span><select value={targetType} onChange={(event) => setTargetType(event.target.value as "task" | "decision")} className="rounded-md border bg-background px-3 py-2"><option value="task">Task</option><option value="decision">Decision</option></select></label><label className="min-w-48 flex-1 space-y-1 text-sm"><span className="block text-muted-foreground">Workspace item</span><select value={targetId} onChange={(event) => setTargetId(event.target.value)} className="w-full rounded-md border bg-background px-3 py-2"><option value="">Select an item</option>{options.map((option) => <option key={option.id} value={option.id}>{option.title || "Untitled"}</option>)}</select></label></div>}
+          {tab === "pull-requests" && data.canWrite && <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg bg-muted/50 p-4"><label className="space-y-1 text-sm"><span className="block text-muted-foreground">Link pull requests to</span><select value={targetType} onChange={(event) => { setTargetType(event.target.value as "task" | "decision"); setTargetPage(0); }} className="rounded-md border bg-background px-3 py-2"><option value="task">Task</option><option value="decision">Decision</option></select></label><label className="space-y-1 text-sm"><span className="block text-muted-foreground">Search items</span><Input value={targetQuery} maxLength={100} onChange={(event) => { setTargetQuery(event.target.value); setTargetPage(0); }} /></label><label className="min-w-48 flex-1 space-y-1 text-sm"><span className="block text-muted-foreground">Workspace item</span><select value={targetId} onChange={(event) => setTargetId(event.target.value)} className="w-full rounded-md border bg-background px-3 py-2"><option value="">Select an item</option>{options.map((option) => <option key={option.id} value={option.id}>{option.title || "Untitled"}</option>)}</select></label><Button type="button" size="sm" variant="outline" disabled={targetPage === 0} onClick={() => setTargetPage((value) => value - 1)}>Previous</Button><Button type="button" size="sm" variant="outline" disabled={!targetHasMore} onClick={() => setTargetPage((value) => value + 1)}>Next</Button></div>}
           {detailLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading {tab === "pull-requests" ? "pull requests" : tab}...</p> : !detailError && tab === "pull-requests" && pulls && (pulls.length === 0 ? <EmptyDetails label="pull requests" /> : <ul className="divide-y rounded-lg border bg-card">{pulls.map((pull) => <li key={pull.number} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4"><div className="min-w-0"><a href={pull.url} target="_blank" rel="noreferrer" className="break-words text-sm font-medium text-primary underline underline-offset-4">#{pull.number} {pull.title}</a><p className="mt-1 text-xs text-muted-foreground">{pull.state}</p>{pull.links.map((link) => {
             const target = link.task ?? link.decision;
             if (!target) return null;

@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { notifyWorkspace } from "@/lib/app-notifications";
+import { updateTaskSchema } from "@/lib/validation";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -51,8 +52,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
     const { id } = await params;
     const active = await getActiveWorkspace(session.user.id);
     if (!active) return NextResponse.json({ error: "Task not found" }, { status: 404 });
-    const body = await req.json();
-    const { title, description, status, priority, dueDate } = body;
+    const parsed = updateTaskSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid task" }, { status: 400 });
+    const { title, description, status, priority, dueDate } = parsed.data;
 
     const data: {
       title?: string;

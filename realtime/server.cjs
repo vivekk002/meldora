@@ -39,6 +39,15 @@ function attachRealtime(server) {
     });
   }
 
+  async function publishChatChange(channelId) {
+    const peers = await io.in(`channel:${channelId}`).fetchSockets();
+    await Promise.all(peers.map(async (peer) => {
+      if (peer.data.expiresAt <= Date.now() || !await membership(peer.data.user.id, channelId)) peer.disconnect(true);
+      else peer.emit("message:changed", {});
+    }));
+  }
+  globalThis.meldoraPublishChatChange = publishChatChange;
+
   io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token;
@@ -141,6 +150,7 @@ function attachRealtime(server) {
   return {
     io,
     close: () => new Promise((resolve) => {
+      if (globalThis.meldoraPublishChatChange === publishChatChange) delete globalThis.meldoraPublishChatChange;
       io.close(async () => {
         await prisma.$disconnect();
         resolve();

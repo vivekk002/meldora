@@ -15,3 +15,25 @@ export const provisionUserSchema = z.object({
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
+
+const taskFields = {
+  title: z.string().trim().min(1, "Title is required"),
+  description: z.string().nullable().optional(),
+  status: z.enum(["TODO", "IN_PROGRESS", "IN_REVIEW", "COMPLETED"]).optional(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
+  dueDate: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Invalid due date").nullable().optional(),
+};
+
+export const createTaskSchema = z.object(taskFields);
+export const updateTaskSchema = createTaskSchema.partial();
+
+export const updateDocumentSchema = z.object({
+  title: z.string().max(500).optional(),
+  content: z.string().max(2_000_000).optional(),
+  expectedUpdatedAt: z.iso.datetime(),
+});
+
+export const createDocumentSchema = z.object({
+  title: z.string().trim().min(1, "Title is required").max(500),
+  workspaceId: z.string().min(1).max(128),
+});
