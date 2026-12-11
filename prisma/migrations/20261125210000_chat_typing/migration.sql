@@ -1,0 +1,6 @@
+CREATE TABLE "ChatTyping" (
+  "channelId" TEXT NOT NULL REFERENCES "Channel"("id") ON DELETE CASCADE,
+  "userId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY ("channelId", "userId")
+);

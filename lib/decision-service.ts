@@ -1,0 +1,143 @@
+import "server-only";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { lockWorkspaceWrite } from "@/lib/workspace-authorization";
+import type { CreateDecisionInput, UpdateDecisionInput } from "@/lib/decision-validation";
+import { notifyWorkspace } from "@/lib/app-notifications";
+
+type Tx = Prisma.TransactionClient;
+export class DecisionError extends Error {
+  constructor(message: string, public status = 400) { super(message); }
+}
+
+const detail = {
+  owner: { select: { id: true, name: true } },
+  creator: { select: { id: true, name: true } },
+  participants: { include: { user: { select: { id: true, name: true } } } },
+  links: { include: { task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } } },
+  replacement: { select: { replacementId: true } },
+} satisfies Prisma.DecisionInclude;
+
+async function assertMembers(tx: Tx, workspaceId: string, ids: string[]) {
+  const unique = [...new Set(ids)].sort();
+  if (!unique.length) return;
+  const rows = await tx.$queryRaw<{ userId: string }[]>`SELECT "userId" FROM "WorkspaceMember" WHERE "workspaceId" = ${workspaceId} AND "userId" IN (${Prisma.join(unique)}) ORDER BY "userId" FOR KEY SHARE`;
+  if (rows.length !== unique.length) throw new DecisionError("Owner and participants must be workspace members");
+}
+
+async function replaceLinks(tx: Tx, decisionId: string, workspaceId: string, actorId: string, links: NonNullable<CreateDecisionInput["links"]>) {
+  for (const link of links) {
+    const target = link.type === "EXPLAINS_TASK"
+      ? await tx.task.findFirst({ where: { id: link.targetId, workspaceId }, select: { id: true } })
+      : await tx.document.findFirst({ where: { id: link.targetId, workspaceId }, select: { id: true } });
+    if (!target) throw new DecisionError("Linked resource not found", 404);
+  }
+  const existing = await tx.decisionLink.findMany({ where: { decisionId, workspaceId }, select: { id: true, type: true, taskId: true, documentId: true } });
+  const key = (type: string, targetId: string) => `${type}:${targetId}`;
+  const requested = new Set(links.map((link) => key(link.type, link.targetId)));
+  const previous = new Set(existing.map((link) => key(link.type, (link.taskId ?? link.documentId)!)));
+  const removed = existing.filter((link) => !requested.has(key(link.type, (link.taskId ?? link.documentId)!))).map((link) => link.id);
+  if (removed.length) await tx.decisionLink.deleteMany({ where: { id: { in: removed }, decisionId, workspaceId } });
+  const added = links.filter((link) => !previous.has(key(link.type, link.targetId)));
+  if (added.length) await tx.decisionLink.createMany({ data: added.map((link) => ({ decisionId, workspaceId, createdById: actorId, type: link.type, taskId: link.type === "EXPLAINS_TASK" ? link.targetId : null, documentId: link.type === "DOCUMENTED_IN" ? link.targetId : null })) });
+  const documentIds = added.filter((link) => link.type === "DOCUMENTED_IN").map((link) => link.targetId);
+  if (documentIds.length) {
+    const documents = await tx.document.findMany({ where: { id: { in: documentIds }, workspaceId }, select: { id: true, authorId: true } });
+    for (const document of documents) await notifyWorkspace(tx, { workspaceId, actorId, type: "DOCUMENT_LINKED", documentId: document.id, decisionId, recipientId: document.authorId });
+  }
+}
+
+async function snapshot(tx: Tx, decisionId: string, actorId: string, action: string) {
+  const record = await tx.decision.findUniqueOrThrow({ where: { id: decisionId }, include: detail });
+  await tx.decisionRevision.create({ data: { decisionId, actorId, action, snapshot: JSON.parse(JSON.stringify(record)) as Prisma.InputJsonValue } });
+  return record;
+}
+
+/** Link a document without overwriting concurrent decision edits. */
+export async function changeDecisionDocument(userId: string, workspaceId: string, decisionId: string, documentId: string, remove: boolean) {
+  return prisma.$transaction(async (tx) => {
+    await lockWorkspaceWrite(tx, userId, workspaceId);
+    const rows = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT "id", "status"::text FROM "Decision" WHERE "id" = ${decisionId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
+    if (!rows.length) throw new DecisionError("Decision not found", 404);
+    if (rows[0].status === "SUPERSEDED") throw new DecisionError("Superseded decisions cannot be edited", 409);
+    const document = await tx.document.findFirst({ where: { id: documentId, workspaceId }, select: { id: true, authorId: true } });
+    if (!document) throw new DecisionError("Document not found", 404);
+    const where = { decisionId, workspaceId, documentId, type: "DOCUMENTED_IN" as const };
+    const existing = await tx.decisionLink.findFirst({ where, select: { id: true } });
+    if (remove && existing) await tx.decisionLink.delete({ where: { id: existing.id } });
+    if (!remove && !existing) await tx.decisionLink.create({ data: { ...where, createdById: userId } });
+    if (!remove && !existing) await notifyWorkspace(tx, { workspaceId, actorId: userId, type: "DOCUMENT_LINKED", documentId, decisionId, recipientId: document.authorId });
+    if ((!remove && !existing) || (remove && existing)) {
+      await tx.decision.update({ where: { id: decisionId }, data: { version: { increment: 1 } } });
+      await snapshot(tx, decisionId, userId, "UPDATED");
+    }
+  });
+}
+
+function fields(input: CreateDecisionInput) {
+  return {
+    ...(input.title !== undefined ? { title: input.title } : {}),
+    ...(input.context !== undefined ? { context: input.context } : {}),
+    ...(input.question !== undefined ? { question: input.question } : {}),
+    ...(input.alternatives !== undefined ? { alternatives: input.alternatives } : {}),
+    ...(input.outcome !== undefined ? { outcome: input.outcome } : {}),
+    ...(input.rationale !== undefined ? { rationale: input.rationale } : {}),
+    ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}),
+    ...(input.effectiveDate !== undefined ? { effectiveDate: input.effectiveDate ? new Date(`${input.effectiveDate}T00:00:00.000Z`) : null } : {}),
+    ...(input.reviewDate !== undefined ? { reviewDate: input.reviewDate ? new Date(`${input.reviewDate}T00:00:00.000Z`) : null } : {}),
+  };
+}
+
+export async function listDecisions(userId: string, workspaceId: string, page = 0, query = "") {
+  return prisma.decision.findMany({ where: { workspaceId, workspace: { members: { some: { userId } } }, title: { contains: query, mode: "insensitive" } }, include: detail, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: page * 100, take: 100 });
+}
+
+export async function getDecision(userId: string, workspaceId: string, id: string) {
+  return prisma.decision.findFirst({ where: { id, workspaceId, workspace: { members: { some: { userId } } } }, include: { ...detail, revisions: { select: { id: true, action: true, actorId: true, actor: { select: { name: true } }, createdAt: true, snapshot: true }, orderBy: { createdAt: "desc" }, take: 100 } } });
+}
+
+export async function createDecision(userId: string, workspaceId: string, input: CreateDecisionInput) {
+  return prisma.$transaction(async (tx) => {
+    await lockWorkspaceWrite(tx, userId, workspaceId);
+    await assertMembers(tx, workspaceId, [ ...(input.ownerId ? [input.ownerId] : []), ...(input.participantIds ?? []) ]);
+    const record = await tx.decision.create({ data: { ...fields(input), workspaceId, creatorId: userId } });
+    if (input.participantIds?.length) await tx.decisionParticipant.createMany({ data: input.participantIds.map((participantId) => ({ decisionId: record.id, userId: participantId })) });
+    if (input.links) await replaceLinks(tx, record.id, workspaceId, userId, input.links);
+    await notifyWorkspace(tx, { workspaceId, actorId: userId, type: "DECISION_CREATED", decisionId: record.id });
+    return snapshot(tx, record.id, userId, "CREATED");
+  });
+}
+
+export async function updateDecision(userId: string, workspaceId: string, id: string, input: UpdateDecisionInput) {
+  return prisma.$transaction(async (tx) => {
+    await lockWorkspaceWrite(tx, userId, workspaceId);
+    // Serialize graph transitions so simultaneous supersession cannot create cycles.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${workspaceId}))::text AS "locked"`;
+    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Decision" WHERE "id" = ${id} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
+    if (!locked.length) throw new DecisionError("Decision not found", 404);
+    const existing = await tx.decision.findUniqueOrThrow({ where: { id } });
+    if (existing.version !== input.expectedVersion) throw new DecisionError("Decision changed; reload and try again", 409);
+    const status = input.status ?? existing.status;
+    if (existing.status === "SUPERSEDED") throw new DecisionError("Superseded decisions cannot be edited", 409);
+    if (existing.status === "DECIDED" && status === "DRAFT") throw new DecisionError("Decided decisions cannot be returned to draft", 409);
+    if (existing.status === "DRAFT" && status === "SUPERSEDED") throw new DecisionError("A draft cannot be superseded", 409);
+    if (input.replacementId && status !== "SUPERSEDED") throw new DecisionError("Replacement is only valid when superseding");
+    const next = { ...existing, ...fields(input) };
+    if (status !== "DRAFT" && (!next.title?.trim() || !next.question?.trim() || !next.outcome?.trim() || !next.rationale?.trim() || !next.ownerId)) throw new DecisionError("Title, question, decision, rationale and owner are required");
+    await assertMembers(tx, workspaceId, [...(input.ownerId ? [input.ownerId] : []), ...(input.participantIds ?? []), ...(status !== "DRAFT" && next.ownerId ? [next.ownerId] : [])]);
+    if (status === "SUPERSEDED") {
+      if (!input.replacementId || input.replacementId === id) throw new DecisionError("A different replacement decision is required");
+      const replacement = await tx.decision.findFirst({ where: { id: input.replacementId, workspaceId, status: "DECIDED" }, select: { id: true } });
+      if (!replacement) throw new DecisionError("Replacement must be a decided decision in this workspace");
+      await tx.decisionReplacement.create({ data: { decisionId: id, replacementId: replacement.id, workspaceId } });
+    }
+    await tx.decision.update({ where: { id }, data: { ...fields(input), status, version: { increment: 1 }, ...(existing.status === "DRAFT" && status === "DECIDED" ? { decidedAt: new Date() } : {}) } });
+    if (input.participantIds) {
+      await tx.decisionParticipant.deleteMany({ where: { decisionId: id } });
+      if (input.participantIds.length) await tx.decisionParticipant.createMany({ data: input.participantIds.map((participantId) => ({ decisionId: id, userId: participantId })) });
+    }
+    if (input.links) await replaceLinks(tx, id, workspaceId, userId, input.links);
+    if (status !== existing.status) await notifyWorkspace(tx, { workspaceId, actorId: userId, type: "DECISION_STATUS", decisionId: id });
+    return snapshot(tx, id, userId, status !== existing.status ? `STATUS_${status}` : "UPDATED");
+  });
+}

@@ -1,0 +1,367 @@
+"use client";
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import { format } from "date-fns";
+import { FileText, Menu, Paperclip, Plus, Send, X } from "lucide-react";
+import Link from "next/link";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
+import { ScrollArea } from "../ui/scroll-area";
+import CreateChannelDialog from "./create-channel-dialog";
+import { useAuth } from "@clerk/nextjs";
+import { io, type Socket } from "socket.io-client";
+import { DocumentPicker } from "./document-picker";
+
+interface ChannelItem {
+  id: string;
+  name: string;
+  description: string | null;
+}
+
+interface MessageItem {
+  id: string;
+  content: string;
+  createdAt: string;
+  author: { id: string; name: string | null; image: string | null };
+  document: { id: string; title: string } | null;
+}
+
+export default function ChatClient({
+  currentUserId,
+  initialChannels,
+  canWrite,
+  initialChannelId,
+}: {
+  currentUserId: string;
+  initialChannels: ChannelItem[];
+  canWrite: boolean;
+  initialChannelId?: string;
+}) {
+  const [channels, setChannels] = useState<ChannelItem[]>(initialChannels);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialChannelId ?? initialChannels[0]?.id ?? null,
+  );
+  const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const input = selectedId ? drafts[selectedId] ?? "" : "";
+  const [createOpen, setCreateOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [attachments, setAttachments] = useState<Record<string, { id: string; title: string } | undefined>>({});
+  const attachment = selectedId ? attachments[selectedId] : undefined;
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [showChannels, setShowChannels] = useState(!initialChannels.length);
+  const socketRef = useRef<Socket | null>(null);
+  const { getToken } = useAuth();
+  const lastTypingRef = useRef(0);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+  const selectedRef = useRef(selectedId);
+
+  // Reconcile durable message history on connection and after change events.
+  useEffect(() => {
+    selectedRef.current = selectedId;
+    setMessages([]);
+    setError("");
+    setLoadError("");
+    setConnected(false);
+    stickToBottom.current = true;
+    setLoadingMessages(Boolean(selectedId));
+    if (!selectedId) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    let requestVersion = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const typingNames = new Map<string, string>();
+    const load = async () => {
+      const version = ++requestVersion;
+      try {
+        const res = await fetch(`/api/v1/channels/${encodeURIComponent(selectedId)}/messages`, { cache: "no-store", signal: controller.signal });
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 404) {
+          setMessages([]);
+          setLoadError("This channel is no longer available. Refresh or sign in again.");
+          setLoadingMessages(false);
+          return;
+        }
+        if (!res.ok) throw new Error();
+        const data: MessageItem[] = await res.json();
+        if (!cancelled && version === requestVersion) {
+          setMessages((previous) => JSON.stringify(previous) === JSON.stringify(data) ? previous : data);
+          setLoadError("");
+          setLoadingMessages(false);
+          const through = res.headers.get("X-Messages-Read-Through");
+          if (through) void fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channelId: selectedId, through }), signal: controller.signal }).then((response) => { if (response.ok) window.dispatchEvent(new Event("notifications:refresh")); }).catch(() => {});
+        }
+      } catch {
+        if (!cancelled && version === requestVersion) { setLoadError("Unable to load messages. Reconnect or choose the channel again."); setLoadingMessages(false); }
+      }
+    };
+    void load();
+    setTypingUsers([]);
+    lastTypingRef.current = 0;
+    const socket = io(window.location.origin, {
+      transports: ["websocket"],
+      auth: (callback) => { void getToken().then((token) => callback({ token })).catch(() => callback({ token: null })); },
+    });
+    socketRef.current = socket;
+    socket.on("connect", () => {
+      socket.emit("join", selectedId, (result: { ok: boolean }) => {
+        if (cancelled) return;
+        if (!result.ok) { setMessages([]); setLoadError("This channel is no longer available."); setLoadingMessages(false); socket.disconnect(); return; }
+        setConnected(true);
+        void load();
+      });
+    });
+    socket.on("message:changed", () => void load());
+    socket.on("typing", (event: { userId: string; name: string; active: boolean }) => {
+      const timer = typingTimers.get(event.userId);
+      if (timer) clearTimeout(timer);
+      if (event.active) {
+        typingNames.set(event.userId, event.name);
+        typingTimers.set(event.userId, setTimeout(() => { typingNames.delete(event.userId); setTypingUsers([...typingNames.values()]); }, 6000));
+      } else typingNames.delete(event.userId);
+      setTypingUsers([...typingNames.values()]);
+    });
+    socket.on("disconnect", (reason) => {
+      setConnected(false);
+      setTypingUsers([]);
+      if (!cancelled && reason === "io server disconnect") socket.connect();
+    });
+    socket.on("connect_error", () => {
+      if (!cancelled) {
+        setConnected(false);
+        if (!socket.active) retryTimer = setTimeout(() => socket.connect(), 5000);
+      }
+    });
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (retryTimer) clearTimeout(retryTimer);
+      typingTimers.forEach(clearTimeout);
+      socket.disconnect();
+      if (socketRef.current === socket) socketRef.current = null;
+    };
+  }, [selectedId, getToken]);
+
+  function updateInput(value: string) {
+    if (!selectedId || !canWrite) return;
+    setDrafts((current) => ({ ...current, [selectedId]: value }));
+    if (!value.trim()) {
+      lastTypingRef.current = 0;
+      socketRef.current?.emit("typing", false);
+    } else if (Date.now() - lastTypingRef.current >= 3000) {
+      lastTypingRef.current = Date.now();
+      socketRef.current?.emit("typing", true);
+    }
+  }
+
+  // Scroll to bottom when messages change
+  useEffect(() => {
+    const viewport = scrollAreaRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
+    if (viewport && stickToBottom.current) viewport.scrollTop = viewport.scrollHeight;
+  }, [messages]);
+
+  const selectChannel = (id: string) => {
+    if (sending) return;
+    if (id === selectedId) { setShowChannels(false); return; }
+    selectedRef.current = id;
+    setConnected(false);
+    setSelectedId(id);
+    setShowChannels(false);
+  };
+
+  const send = useCallback(async () => {
+    if (!canWrite || !selectedId || (!input.trim() && !attachment) || sending || !connected) return;
+    const content = input.trim();
+    const sendingSocket = socketRef.current;
+    setSending(true);
+    setError("");
+    try {
+    const res = await fetch(`/api/v1/channels/${selectedId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, ...(attachment ? { documentId: attachment.id } : {}) }),
+    });
+
+    if (res.ok) {
+      const message: MessageItem = await res.json();
+      sendingSocket?.emit("typing", false);
+      sendingSocket?.emit("message:created", message.id);
+      lastTypingRef.current = 0;
+      setDrafts((current) => current[selectedId]?.trim() === content ? { ...current, [selectedId]: "" } : current);
+      setAttachments((current) => current[selectedId]?.id === attachment?.id ? { ...current, [selectedId]: undefined } : current);
+      if (selectedRef.current === selectedId) setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
+    } else if (res.status === 403 || res.status === 404) {
+      const body = await res.json().catch(() => null);
+      setError(body?.error || "You can’t send messages in this channel.");
+    } else {
+      setError("Message could not be sent. Please try again.");
+    }
+    } catch { setError("Message could not be sent. Please try again."); }
+    finally { setSending(false); }
+  }, [selectedId, input, sending, connected, canWrite, attachment]);
+
+  const selectedChannel = channels.find((c) => c.id === selectedId);
+
+  return (
+    <div className="flex h-[calc(100dvh-6.5rem)] min-h-80 min-w-0 overflow-hidden rounded-lg border bg-background sm:h-[calc(100dvh-11rem)]">
+      <div className={`${showChannels ? "flex w-full" : "hidden"} sm:flex sm:w-56 border-r flex-col shrink-0`}>
+        <div className="p-3 border-b flex justify-between items-center">
+          <span className="font-semibold text-sm">Channels</span>
+          {canWrite && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setCreateOpen(true)}
+              disabled={sending}
+              aria-label="New channel"
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+        <ScrollArea className="flex-1">
+          <div className="flex flex-col gap-1 p-2">
+            {channels.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => selectChannel(c.id)}
+                disabled={sending}
+                className={`text-left px-3 py-2 rounded-md text-sm transition-colors ${
+                  selectedId === c.id
+                    ? "bg-primary/10 text-primary font-medium"
+                    : "hover:bg-muted"
+                }`}
+              >
+                # {c.name}
+              </button>
+            ))}
+            {channels.length === 0 && (
+              <p className="text-sm text-muted-foreground px-3 py-2">
+                No channels yet.
+              </p>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
+
+      <div className={`${showChannels ? "hidden" : "flex"} sm:flex flex-1 flex-col min-w-0`}>
+        <div className="p-3 border-b flex items-center gap-2">
+          <Button type="button" variant="ghost" size="icon" className="sm:hidden" aria-label="Show channels" onClick={() => setShowChannels(true)}><Menu className="size-4" /></Button>
+          <span className="font-semibold text-sm">
+            {selectedChannel ? `# ${selectedChannel.name}` : "Select a channel"}
+          </span>
+          {selectedId && !connected && <span className="ml-2 text-xs text-muted-foreground">Connecting to live chat...</span>}
+        </div>
+
+        <ScrollArea ref={scrollAreaRef} className="flex-1 min-h-0" onScrollCapture={(event) => {
+          const viewport = event.target as HTMLElement;
+          if (viewport.dataset.slot === "scroll-area-viewport") stickToBottom.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80;
+        }}>
+          <div className="flex flex-col gap-4 p-4">
+            {!selectedId && <p className="text-sm text-muted-foreground text-center py-8">Select a channel to start chatting.</p>}
+            {selectedId && loadingMessages && <p className="text-sm text-muted-foreground text-center py-8">Loading messages...</p>}
+            {selectedId && !loadingMessages && loadError && <p role="alert" className="text-sm text-destructive text-center py-8">{loadError}</p>}
+            {selectedId && !loadingMessages && !loadError && messages.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                No messages yet. Say hello!
+              </p>
+            )}
+            {messages.map((m) => {
+              const own = m.author.id === currentUserId;
+              return (
+                <div
+                  key={m.id}
+                  className={`flex items-start gap-2 ${
+                    own ? "flex-row-reverse" : ""
+                  }`}
+                >
+                  <Avatar className="h-8 w-8 shrink-0">
+                    <AvatarImage src={m.author.image ?? undefined} />
+                    <AvatarFallback>
+                      {(m.author.name ?? "?").charAt(0).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div
+                    className={`flex flex-col max-w-[70%] ${
+                      own ? "items-end" : ""
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center gap-2 ${
+                        own ? "flex-row-reverse" : ""
+                      }`}
+                    >
+                      <span className="text-xs font-medium">
+                        {m.author.name ?? "Unknown"}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {format(new Date(m.createdAt), "MMM d, h:mm a")}
+                      </span>
+                    </div>
+                    <div
+                      className={`rounded-lg px-3 py-2 text-sm mt-1 break-words ${
+                        own
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted"
+                      }`}
+                    >
+                      {m.content && <p>{m.content}</p>}
+                      {m.document && <Link href={`/dashboard/documents/${encodeURIComponent(m.document.id)}`} className="mt-1 flex items-center gap-2 underline underline-offset-4"><FileText className="size-4 shrink-0" />{m.document.title || "Untitled document"}</Link>}
+                      {!m.content && !m.document && <span>Document no longer available</span>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </ScrollArea>
+
+        {typingUsers.length > 0 && <p className="px-4 py-1 text-xs text-muted-foreground" aria-live="polite">{typingUsers.join(", ")} {typingUsers.length === 1 ? "is" : "are"} typing...</p>}
+        {canWrite ? (
+          <div className="space-y-2 border-t p-3">
+            {error && <span role="status" className="text-sm text-destructive">{error}</span>}
+            {attachment && <div className="flex items-center gap-2 text-sm text-muted-foreground"><FileText className="size-4" /><span className="min-w-0 truncate">{attachment.title}</span><button type="button" aria-label="Remove attached document" onClick={() => { if (selectedId) setAttachments((current) => ({ ...current, [selectedId]: undefined })); }}><X className="size-4" /></button></div>}
+            <div className="flex gap-2"><Button type="button" variant="outline" size="icon" disabled={!selectedId || sending} aria-label="Attach document" onClick={() => setPickerOpen(true)}><Paperclip className="size-4" /></Button>
+            <Input
+              value={input}
+              onChange={(e) => updateInput(e.target.value)}
+              placeholder="Type a message..."
+              maxLength={4000}
+              disabled={!selectedId}
+              enterKeyHint="send"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") send();
+              }}
+            />
+            <Button onClick={send} disabled={(!input.trim() && !attachment) || sending || !connected} aria-label="Send message">
+              <Send className="h-4 w-4" />
+            </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="border-t p-3 text-sm text-muted-foreground">
+            You have read-only access to this channel.
+          </div>
+        )}
+      </div>
+
+      {createOpen && (
+        <CreateChannelDialog
+          open={createOpen}
+          setOpen={setCreateOpen}
+          onCreated={(channel) => { setChannels((current) => [...current, channel]); selectChannel(channel.id); }}
+        />
+      )}
+      <DocumentPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={(document) => { if (selectedId) setAttachments((current) => ({ ...current, [selectedId]: document })); }} />
+    </div>
+  );
+}

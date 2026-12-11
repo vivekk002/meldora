@@ -1,5 +1,6 @@
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand/brand-logo";
 
 export default function AuthLayout({
   children,
@@ -7,15 +8,12 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-muted/30 to-primary/5">
+    <div className="min-h-svh bg-background">
       <div className="container mx-auto px-4">
         {/* Logo/Header */}
         <div className="flex items-center justify-center pt-8 pb-4">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="h-10 w-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/50">
-              <span className="text-xl font-bold">C</span>
-            </div>
-            <span className="text-2xl font-bold text-primary">CollabSpace</span>
+          <Link href="/" className="flex items-center justify-center">
+            <BrandLogo size="default" />
           </Link>
           <div className="absolute top-4 right-4">
             <ThemeToggle />

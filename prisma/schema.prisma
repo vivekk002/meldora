@@ -11,11 +11,12 @@ datasource db {
 
 model User {
   id            String    @id @default(cuid())
+  clerkId       String?   @unique
   name          String?
   email         String    @unique
   emailVerified DateTime?
   image         String?
-  password      String
+  password      String?
   role          Role      @default(MEMBER)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -27,6 +28,19 @@ model User {
   messages      Message[]
   comments      Comment[]
   activities    Activity[]
+  notifications Notification[]
+  receivedUpdates AppNotification[] @relation("UpdateRecipient")
+  authoredUpdates AppNotification[] @relation("UpdateActor")
+  decisionsCreated Decision[] @relation("DecisionCreator")
+  decisionsOwned Decision[] @relation("DecisionOwner")
+  decisionParticipation DecisionParticipant[]
+  decisionRevisions DecisionRevision[]
+  decisionLinksCreated DecisionLink[]
+  githubAuthorizations GitHubUserAuthorization[]
+  githubConnectionsCreated WorkspaceGitHubConnection[] @relation("GitHubConnectionCreator")
+  githubRepositoriesSelected WorkspaceGitHubRepository[] @relation("GitHubRepositorySelector")
+  githubPullRequestLinksCreated GitHubPullRequestLink[]
+  githubAuditEvents GitHubAuditEvent[]
   @@index([email])
 
 }
@@ -50,6 +64,436 @@ model Workspace {
   tasks      Task[]
   channels   Channel[]
   activities Activity[]
+  invitations Invitation[]
+  notifications Notification[]
+  appNotifications AppNotification[]
+  decisions   Decision[]
+  githubConnections WorkspaceGitHubConnection[]
+  githubRepositories WorkspaceGitHubRepository[]
+  githubPullRequestLinks GitHubPullRequestLink[]
+  githubAuditEvents GitHubAuditEvent[]
+}
+
+enum DecisionStatus {
+  DRAFT
+  DECIDED
+  SUPERSEDED
+}
+
+enum DecisionLinkType {
+  EXPLAINS_TASK
+  DOCUMENTED_IN
+}
+
+model Decision {
+  id              String              @id @default(cuid())
+  workspaceId     String
+  title           String              @default("")
+  context         String?             @db.Text
+  question        String?             @db.Text
+  alternatives    String[]            @default([])
+  outcome         String?             @db.Text
+  rationale       String?             @db.Text
+  status          DecisionStatus      @default(DRAFT)
+  version         Int                 @default(0)
+  effectiveDate   DateTime?           @db.Date
+  reviewDate      DateTime?           @db.Date
+  decidedAt       DateTime?
+  creatorId       String
+  ownerId         String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  workspace       Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator         User                @relation("DecisionCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  owner           User?               @relation("DecisionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  participants    DecisionParticipant[]
+  links           DecisionLink[]
+  revisions       DecisionRevision[]
+  githubPullRequestLinks GitHubPullRequestLink[]
+  appNotifications AppNotification[]
+  replacement     DecisionReplacement? @relation("ReplacedDecision")
+  replaces        DecisionReplacement[] @relation("ReplacementDecision")
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, status, updatedAt])
+  @@index([ownerId])
+}
+
+model DecisionParticipant {
+  decisionId String
+  userId     String
+  decision   Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([decisionId, userId])
+  @@index([userId])
+}
+
+model DecisionLink {
+  id          String           @id @default(cuid())
+  workspaceId String
+  decisionId  String
+  type        DecisionLinkType
+  taskId      String?
+  documentId  String?
+  createdById String
+  createdAt   DateTime         @default(now())
+  decision    Decision         @relation(fields: [decisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  task        Task?            @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  document    Document?        @relation(fields: [documentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  createdBy   User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([decisionId, taskId, type])
+  @@unique([decisionId, documentId, type])
+  @@index([workspaceId])
+  @@index([taskId, workspaceId])
+  @@index([documentId, workspaceId])
+}
+
+model DecisionRevision {
+  id         String   @id @default(cuid())
+  decisionId String
+  actorId    String
+  action     String
+  snapshot   Json
+  createdAt  DateTime @default(now())
+  decision   Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([decisionId, createdAt])
+}
+
+model DecisionReplacement {
+  decisionId    String @id
+  replacementId String
+  workspaceId   String
+  decision      Decision @relation("ReplacedDecision", fields: [decisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  replacement   Decision @relation("ReplacementDecision", fields: [replacementId, workspaceId], references: [id, workspaceId], onDelete: NoAction)
+
+  @@unique([decisionId, workspaceId])
+  @@index([replacementId, workspaceId])
+}
+
+enum GitHubConnectionStatus {
+  PENDING
+  CONNECTED
+  ACCESS_LOST
+  DISCONNECTED
+}
+
+enum GitHubRepositoryMappingStatus {
+  ACTIVE
+  ACCESS_LOST
+  DISCONNECTED
+}
+
+enum GitHubOAuthFlow {
+  USER_AUTHORIZATION
+  APP_INSTALLATION
+}
+
+enum GitHubWebhookDeliveryStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  RETRY
+  FAILED
+}
+
+model GitHubUserAuthorization {
+  id                       String    @id @default(cuid())
+  userId                   String    @unique
+  githubUserId             String    @unique
+  githubLogin              String
+  accessTokenSecretRef     String
+  refreshTokenSecretRef    String?
+  accessTokenExpiresAt     DateTime?
+  refreshTokenExpiresAt    DateTime?
+  scopes                   String[]  @default([])
+  verifiedAt               DateTime?
+  revokedAt                DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+  user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connections              WorkspaceGitHubConnection[]
+
+  @@unique([id, userId])
+  @@index([githubLogin])
+}
+
+model GitHubConnectionAttempt {
+  id          String        @id @default(cuid())
+  stateHash   String        @unique
+  workspaceId String
+  userId      String
+  flow        GitHubOAuthFlow
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  workspaceMember WorkspaceMember @relation(fields: [userId, workspaceId], references: [userId, workspaceId], onDelete: Cascade)
+
+  @@index([workspaceId, userId, expiresAt])
+}
+
+model GitHubInstallation {
+  id                     String   @id @default(cuid())
+  githubInstallationId   String   @unique
+  githubAccountId        String
+  githubAccountLogin     String
+  githubAccountType      String
+  suspendedAt            DateTime?
+  lastSyncedAt           DateTime?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  connections             WorkspaceGitHubConnection[]
+  repositories            GitHubRepository[]
+
+  @@index([githubAccountId])
+}
+
+model WorkspaceGitHubConnection {
+  id                       String                @id @default(cuid())
+  workspaceId              String
+  installationId           String
+  connectedById            String
+  authorizationId          String
+  status                   GitHubConnectionStatus @default(PENDING)
+  verifiedAt               DateTime?
+  connectedAt              DateTime?
+  disconnectedAt           DateTime?
+  lastCheckedAt            DateTime?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  workspace                Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  installation             GitHubInstallation    @relation(fields: [installationId], references: [id], onDelete: Restrict)
+  connectedBy              User                  @relation("GitHubConnectionCreator", fields: [connectedById], references: [id], onDelete: Restrict)
+  authorization            GitHubUserAuthorization @relation(fields: [authorizationId, connectedById], references: [id, userId], onDelete: Restrict)
+  repositories             WorkspaceGitHubRepository[]
+
+  @@unique([workspaceId, installationId])
+  @@unique([id, workspaceId, installationId])
+  @@index([workspaceId, status])
+}
+
+model GitHubRepository {
+  id                    String   @id @default(cuid())
+  installationId       String
+  githubRepositoryId   String   @unique
+  ownerLogin           String
+  name                 String
+  fullName             String
+  htmlUrl              String
+  isPrivate            Boolean
+  isArchived           Boolean  @default(false)
+  defaultBranch        String?
+  githubUpdatedAt      DateTime?
+  lastSyncedAt         DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  installation         GitHubInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  workspaceMappings   WorkspaceGitHubRepository[]
+
+  @@unique([id, installationId])
+  @@index([installationId, fullName])
+}
+
+model WorkspaceGitHubRepository {
+  id                  String                        @id @default(cuid())
+  workspaceId         String
+  connectionId        String
+  installationId      String
+  repositoryId        String
+  selectedById        String
+  status              GitHubRepositoryMappingStatus @default(ACTIVE)
+  selectedAt          DateTime                      @default(now())
+  disconnectedAt      DateTime?
+  lastCheckedAt       DateTime?
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+  workspace           Workspace                     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connection          WorkspaceGitHubConnection     @relation(fields: [connectionId, workspaceId, installationId], references: [id, workspaceId, installationId], onDelete: Cascade)
+  repository          GitHubRepository              @relation(fields: [repositoryId, installationId], references: [id, installationId], onDelete: Cascade)
+  selectedBy          User                          @relation("GitHubRepositorySelector", fields: [selectedById], references: [id], onDelete: Restrict)
+  issues              GitHubIssueReference[]
+  pullRequests        GitHubPullRequestReference[]
+  deployments         GitHubDeploymentReference[]
+
+  @@unique([workspaceId, repositoryId])
+  @@unique([id, workspaceId])
+  @@index([workspaceId, status, selectedAt])
+  @@index([connectionId, status])
+}
+
+model GitHubIssueReference {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  repositoryMappingId   String
+  githubIssueId         String
+  number                Int
+  title                 String
+  state                 String
+  htmlUrl               String
+  authorLogin           String?
+  createdAt             DateTime?
+  updatedAt             DateTime?
+  closedAt              DateTime?
+  lastSyncedAt          DateTime @default(now())
+  repositoryMapping     WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+
+  @@unique([repositoryMappingId, githubIssueId])
+  @@unique([repositoryMappingId, number])
+  @@index([workspaceId, updatedAt])
+}
+
+model GitHubPullRequestReference {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  repositoryMappingId   String
+  githubPullRequestId   String
+  number                Int
+  title                 String
+  state                 String
+  htmlUrl               String
+  authorLogin           String?
+  isDraft               Boolean  @default(false)
+  baseBranch            String?
+  headBranch            String?
+  createdAt             DateTime?
+  updatedAt             DateTime?
+  closedAt              DateTime?
+  mergedAt              DateTime?
+  lastSyncedAt          DateTime @default(now())
+  repositoryMapping     WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  links                 GitHubPullRequestLink[]
+
+  @@unique([repositoryMappingId, githubPullRequestId])
+  @@unique([repositoryMappingId, number])
+  @@unique([id, workspaceId])
+  @@index([workspaceId, updatedAt])
+}
+
+model GitHubDeploymentReference {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  repositoryMappingId   String
+  githubDeploymentId    String
+  environment           String?
+  state                 String?
+  ref                   String?
+  sha                   String?
+  environmentUrl        String?
+  createdAt             DateTime?
+  updatedAt             DateTime?
+  lastSyncedAt          DateTime @default(now())
+  repositoryMapping     WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+
+  @@unique([repositoryMappingId, githubDeploymentId])
+  @@index([workspaceId, updatedAt])
+}
+
+model GitHubPullRequestLink {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  pullRequestId   String
+  decisionId      String?
+  taskId          String?
+  createdById     String
+  createdAt       DateTime @default(now())
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pullRequest     GitHubPullRequestReference @relation(fields: [pullRequestId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  decision        Decision? @relation(fields: [decisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  task            Task? @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  createdBy       User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([pullRequestId, decisionId])
+  @@unique([pullRequestId, taskId])
+  @@index([workspaceId, decisionId])
+  @@index([workspaceId, taskId])
+}
+
+model GitHubWebhookDelivery {
+  id                     String                      @id @default(cuid())
+  deliveryId             String                      @unique
+  githubInstallationId   String?
+  githubRepositoryId     String?
+  event                  String
+  action                 String?
+  payloadDigest           String
+  status                 GitHubWebhookDeliveryStatus @default(RECEIVED)
+  attemptCount            Int                         @default(0)
+  receivedAt              DateTime                    @default(now())
+  processedAt             DateTime?
+  lastError               String?                     @db.VarChar(1000)
+
+  @@index([status, receivedAt])
+  @@index([githubInstallationId, receivedAt])
+  @@index([githubRepositoryId, receivedAt])
+}
+
+model GitHubWebhookRecovery {
+  deliveryGuid String   @id
+  deliveryId   String
+  attempts     Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastAttemptAt DateTime?
+  lastError    String?  @db.VarChar(500)
+  updatedAt    DateTime @updatedAt
+
+  @@index([nextAttemptAt])
+}
+
+model GitHubAuditEvent {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  actorId               String
+  action                String
+  githubInstallationId  String?
+  githubRepositoryId    String?
+  createdAt             DateTime @default(now())
+  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor                 User      @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  recipientId String
+  workspaceId String
+  activityId  String
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+  recipient   User      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  activity    Activity  @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientId, activityId])
+  @@index([recipientId, readAt, createdAt])
+}
+
+model AppNotification {
+  id String @id
+  workspaceId String
+  recipientId String
+  actorId String
+  type String
+  taskId String?
+  documentId String?
+  decisionId String?
+  channelId String?
+  messageCount Int @default(1)
+  readAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  recipient User @relation("UpdateRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor User @relation("UpdateActor", fields: [actorId], references: [id], onDelete: Cascade)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  document Document? @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  decision Decision? @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  channel Channel? @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  @@index([recipientId, readAt, updatedAt])
 }
 
 model WorkspaceMember {
@@ -61,6 +505,7 @@ model WorkspaceMember {
   userId      String
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId String
+  githubConnectionAttempts GitHubConnectionAttempt[]
 
   @@unique([userId, workspaceId])
 }
@@ -80,9 +525,59 @@ model Document {
   
   comments    Comment[]
   activities  Activity[]
+  appNotifications AppNotification[]
+  decisionLinks DecisionLink[]
+  attachment DocumentAttachment?
+  taskLinks DocumentTaskLink[]
+  messageLinks MessageDocument[]
+  @@unique([id, workspaceId])
   @@index([workspaceId])
   @@index([authorId])
   @@index([createdAt])
+}
+
+model DocumentTaskLink {
+  workspaceId String
+  documentId String
+  taskId String
+  createdAt DateTime @default(now())
+  document Document @relation(fields: [documentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  task Task @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  @@id([documentId, taskId])
+  @@index([workspaceId, taskId])
+}
+
+model MessageDocument {
+  messageId String @id
+  documentId String
+  workspaceId String
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  @@index([workspaceId, documentId])
+}
+
+model DocumentAttachment {
+  documentId String @id
+  fileName String
+  mimeType String
+  size Int
+  data Bytes
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model Invitation {
+  id          String   @id @default(cuid())
+  email       String
+  role        Role     @default(MEMBER)
+  token       String   @unique
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  @@index([workspaceId])
+  @@index([email])
 }
 
 model Task {
@@ -103,6 +598,11 @@ model Task {
   assignees   TaskAssignee[]
   comments    Comment[]
   activities  Activity[]
+  appNotifications AppNotification[]
+  decisionLinks DecisionLink[]
+  githubPullRequestLinks GitHubPullRequestLink[]
+  documentLinks DocumentTaskLink[]
+  @@unique([id, workspaceId])
   @@index([workspaceId])
   @@index([status])
   @@index([creatorId])
@@ -145,6 +645,7 @@ model Channel {
   workspaceId String
   
   messages    Message[]
+  appNotifications AppNotification[]
 }
 
 model Message {
@@ -157,6 +658,7 @@ model Message {
   authorId  String
   channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
   channelId String
+  documentLink MessageDocument?
   @@index([channelId])
   @@index([createdAt])
 }
@@ -189,6 +691,7 @@ model Activity {
   documentId  String?
   task        Task?      @relation(fields: [taskId], references: [id], onDelete: Cascade)
   taskId      String?
+  notifications Notification[]
   @@index([workspaceId])
   @@index([createdAt])
 }

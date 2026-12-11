@@ -1,0 +1,78 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Bell } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+
+type Notification = { id: string; readAt: string | null; actor: string; workspaceId: string | null; workspace: string; type: string; title: string; href: string; source?: "app"; messageCount?: number };
+
+function description(item: Notification) {
+  switch (item.type) {
+    case "INVITATION": return `You're invited to join ${item.workspace}`;
+    case "TASK_CREATED": return `${item.actor} created a task: ${item.title}`;
+    case "DOCUMENT_CREATED": return `${item.actor} created a document: ${item.title}`;
+    case "TASK_STATUS": return `${item.actor} changed the status of a task: ${item.title}`;
+    case "DECISION_CREATED": return `${item.actor} created a decision: ${item.title || "Untitled decision"}`;
+    case "DECISION_STATUS": return `${item.actor} changed a decision's status: ${item.title || "Untitled decision"}`;
+    case "DOCUMENT_LINKED": return `${item.actor} linked a document: ${item.title}`;
+    case "DOCUMENT_UPDATED": return `${item.actor} updated a document: ${item.title}`;
+    case "MEMBER_JOINED": return `${item.actor} joined the workspace`;
+    case "ROLE_CHANGED": return `${item.actor} changed your workspace role`;
+    case "CHAT_MESSAGE": return (item.messageCount ?? 1) > 1 ? `${item.messageCount} new messages in #${item.title}` : `${item.actor} sent a message in #${item.title}`;
+    default: return "New workspace activity";
+  }
+}
+
+export function Notifications() {
+  const router = useRouter();
+  const [items, setItems] = useState<Notification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const refresh = useCallback(async () => {
+    try {
+      const response = await fetch("/api/v1/notifications", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setItems(data.items); setUnread(data.unread); setError(false);
+    } catch { setError(true); } finally { setLoaded(true); }
+  }, []);
+  useEffect(() => {
+    void refresh();
+    const listener = () => void refresh();
+    window.addEventListener("notifications:refresh", listener);
+    const timer = window.setInterval(() => void refresh(), 30000);
+    return () => { window.clearInterval(timer); window.removeEventListener("notifications:refresh", listener); };
+  }, [refresh]);
+  async function open(item: Notification) {
+    try {
+      if (item.type === "INVITATION") { router.push(item.href); return; }
+      const switchResponse = await fetch("/api/v1/workspace/active", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId: item.workspaceId }) });
+      if (!switchResponse.ok) throw new Error();
+      const response = await fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id, source: item.source }) });
+      if (!response.ok) throw new Error();
+      await refresh();
+      window.location.assign(item.href);
+    } catch { setError(true); }
+  }
+  return <DropdownMenu onOpenChange={(open) => { if (open) void refresh(); }}>
+    <DropdownMenuTrigger asChild>
+      <Button variant="ghost" size="icon" className="relative" aria-label={`Notifications${unread ? `, ${unread} unread` : ", no unread notifications"}`}>
+        <Bell className="size-5" aria-hidden="true" />
+        {unread > 0 && <span aria-hidden="true" className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-background ring-2 ring-background">{unread > 99 ? "99+" : unread}</span>}
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+      <DropdownMenuLabel>Notifications</DropdownMenuLabel><DropdownMenuSeparator />
+      {error && <p role="alert" className="px-2 py-3 text-sm text-destructive">Could not load notifications. Try again.</p>}
+      {!error && !loaded && <p className="px-2 py-3 text-sm text-muted-foreground">Loading...</p>}
+      {!error && loaded && items.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
+      {items.map((item) => <DropdownMenuItem key={item.id} onSelect={() => void open(item)} className="block whitespace-normal py-2">
+        <span className={item.readAt ? "text-muted-foreground" : "font-medium"}>{description(item)}</span>
+        <span className="block text-xs text-muted-foreground">{item.workspace}</span>
+      </DropdownMenuItem>)}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
