@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { format } from "date-fns";
-import { PlusIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -15,6 +14,8 @@ import {
 } from "../ui/select";
 import { DatePicker } from "../ui/date-picker";
 import { TaskItem } from "@/types/types";
+import { TaskDocuments } from "@/components/documents/task-documents";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 import { Priority, TaskStatus } from "@prisma/client";
 
@@ -24,6 +25,7 @@ interface TaskDialogueProps {
   task: TaskItem;
   onDeleted: () => void;
   onUpdated: (task: TaskItem) => void;
+  canWrite: boolean;
 }
 
 export default function TaskDialogue({
@@ -32,6 +34,7 @@ export default function TaskDialogue({
   task,
   onDeleted,
   onUpdated,
+  canWrite,
 }: TaskDialogueProps) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(task.title);
@@ -102,12 +105,9 @@ export default function TaskDialogue({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-background p-6 rounded-lg shadow-lg max-w-md w-full border border-border relative">
-        <PlusIcon
-          className="absolute right-4 top-4 cursor-pointer rotate-45 hover:text-red-600 w-6 h-6 transition-colors"
-          onClick={close}
-        />
+    <Dialog open={open} onOpenChange={(value) => { if (!value) close(); }}>
+      <DialogContent>
+        <DialogTitle className="sr-only">Task details</DialogTitle><DialogDescription className="sr-only">View or edit this task and its related documents.</DialogDescription>
 
         {!editing ? (
           <>
@@ -134,7 +134,8 @@ export default function TaskDialogue({
                 </p>
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-4">
+            <TaskDocuments taskId={task.id} canWrite={canWrite} />
+            {canWrite && <div className="flex justify-end gap-2 mt-4">
               <Button
                 variant="outline"
                 onClick={() => {
@@ -155,7 +156,8 @@ export default function TaskDialogue({
               >
                 Delete
               </Button>
-            </div>
+            </div>}
+            <Button variant="ghost" className="mt-3 w-full" onClick={close}>Close</Button>
           </>
         ) : (
           <>
@@ -220,7 +222,7 @@ export default function TaskDialogue({
             </div>
           </>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

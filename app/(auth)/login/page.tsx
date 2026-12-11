@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod"; // ← Changed: { z } instead of z
-import { signIn } from "next-auth/react"; // ← Changed: Use signIn from next-auth
+import { useSignIn } from "@clerk/nextjs";
 import {
   Card,
   CardContent,
@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { SocialAuth } from "@/components/social-auth";
 
 const formSchema = z.object({
   email: z.string().email("invalid email address"),
@@ -42,6 +43,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
+  const { signIn } = useSignIn();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -56,16 +58,25 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const result = await signIn("credentials", {
-        email: values.email,
+      const result = await signIn.password({
+        identifier: values.email,
         password: values.password,
-        redirect: false,
       });
-      if (result?.error) {
-        setError("Invalid email or password");
-      } else if (result?.ok) {
-        router.push("/dashboard");
-        router.refresh();
+      if (result.error) {
+        setError(result.error.message || "Invalid email or password");
+      } else if (signIn.status === "complete") {
+        await signIn.finalize({
+          navigate: ({ decorateUrl }) => {
+            const url = decorateUrl("/auth/complete");
+            if (url.startsWith("http")) {
+              window.location.href = url;
+            } else {
+              router.push(url);
+            }
+          },
+        });
+      } else {
+        setError("Additional verification is required to finish signing in.");
       }
     } catch {
       setError("An error occurred. Please try again.");
@@ -75,15 +86,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="border-t border-border flex items-center justify-center w-full min-h-[80vh] bg-gradient-to-br from-background via-muted/40 to-primary/5 p-4">
-      <Card className="w-full max-w-md shadow-xl border-primary/30 hover:shadow-2xl hover:shadow-primary/10 transition-all duration-300">
-        {" "}
-        <CardHeader className="space-y-1 items-center justify-center">
-          <CardTitle className="text-2xl font-bold text-primary">
-            Welcome back to Meldora
+    <div className="flex min-h-[75svh] w-full items-center justify-center border-t border-border py-4 sm:p-4">
+      <Card className="w-full max-w-md border-border shadow-sm">
+        <CardHeader className="space-y-1">
+          <CardTitle className="text-2xl font-medium">
+            Sign in to Meldora
           </CardTitle>
           <CardDescription className="text-muted-foreground">
-            Enter your details to access your workspace
+            Use your account to open your workspace
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -120,7 +130,7 @@ export default function LoginPage() {
                       <div className="relative">
                         <Input
                           type={showPassword ? "text" : "password"}
-                          placeholder="••••••••"
+                          placeholder="Password"
                           {...field}
                           disabled={isLoading}
                           className="pr-10"
@@ -157,6 +167,7 @@ export default function LoginPage() {
               </Button>
             </form>
           </Form>
+          <SocialAuth />
         </CardContent>
         <CardFooter className="flex justify-center">
           <p className="text-sm text-muted-foreground">

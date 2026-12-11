@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
 
 interface CreateDocumentDialogProps {
   workspaceId: string;
@@ -18,6 +19,7 @@ export default function CreateDocumentDialog({
 }: CreateDocumentDialogProps) {
   const [title, setTitle] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const router = useRouter();
 
   if (!open) return null;
@@ -25,6 +27,7 @@ export default function CreateDocumentDialog({
   const create = async () => {
     if (!title.trim()) return;
     setLoading(true);
+    setError("");
     try {
       const res = await fetch("/api/v1/documents", {
         method: "POST",
@@ -35,36 +38,42 @@ export default function CreateDocumentDialog({
         const doc = await res.json();
         setOpen(false);
         router.push(`/dashboard/documents/${doc.id}`);
-      }
+      } else setError("Could not create the document. Please try again.");
+    } catch {
+      setError("Could not create the document. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-background p-6 rounded-lg shadow-lg max-w-md w-full border border-border">
-        <h2 className="text-xl font-semibold mb-4 text-primary">
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent>
+        <DialogTitle className="text-xl font-semibold">
           New Document
-        </h2>
+        </DialogTitle>
+        <DialogDescription className="mt-1 text-sm text-muted-foreground">Give your document a title to get started.</DialogDescription>
+        <label htmlFor="new-document-title" className="mt-4 block text-sm font-medium">Title</label>
         <Input
+          id="new-document-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Document title"
-          autoFocus
+          className="mt-1"
           onKeyDown={(e) => {
             if (e.key === "Enter") create();
           }}
         />
-        <div className="flex justify-end gap-2 mt-4">
+        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button onClick={create} disabled={loading || !title.trim()}>
             {loading ? "Creating..." : "Create"}
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

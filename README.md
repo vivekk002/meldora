@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Meldora
 
-## Getting Started
+A collaborative workspace for software teams to manage tasks and documents, record decisions, chat, and connect GitHub activity.
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Requirements: Node.js 20.9 or newer, PostgreSQL, and a Clerk application.
+
+1. Install dependencies and create a local environment file:
+
+   ```powershell
+   npm ci
+   Copy-Item .env.example .env
+   ```
+
+2. Set `DATABASE_URL` and `DIRECT_URL` in `.env`. Add your Clerk `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`; enable the sign-in methods you want to use in Clerk. Keep this file private.
+
+3. Generate the Prisma client, apply migrations, and start the app:
+
+   ```powershell
+   npx prisma generate
+   npm run db:deploy
+   npm run dev
+   ```
+
+Open [localhost:3000](http://localhost:3000). The development server runs Next.js and Socket.IO on the same port.
+
+## GitHub integration
+
+Create and install a GitHub App with read access for pull requests, issues and deployments. Set its slug, client ID, client secret and callback URL in `.env`; the callback must match `GITHUB_APP_CALLBACK_URL` and the origin used to access the app. Generate a stable 32-byte base64 value for `GITHUB_TOKEN_ENCRYPTION_KEY` as shown in `.env.example`.
+
+Workspace admins can connect accessible repositories. Each user must authorize GitHub to view repository details. For webhook recovery, configure the App ID, base64-encoded private key and webhook secret, and use a publicly reachable webhook URL at `/api/v1/integrations/github/webhook`.
+
+## Commands
+
+```powershell
+npm run dev        # development server
+npm run build      # production build
+npm start          # production server
+npm run lint       # ESLint
+npm run test:unit  # unit tests
+npm run test:e2e   # Playwright tests
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Keep unit tests in `tests/unit`, Playwright tests in `tests/e2e`, and local verification scripts in `tests/integration`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Current limitations
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Chat uses a single-server realtime transport; multi-instance delivery and production recovery are not yet complete.
+- Uploaded files are limited to 10 MiB, stored in PostgreSQL and served as downloads. Production storage and malware scanning need further work.
+- The GitHub integration, notification delivery and access-revocation paths require further production verification.
+- The custom server is intended for a long-running Node.js deployment. Set `REALTIME_ALLOWED_ORIGINS` to the public app origin in production.

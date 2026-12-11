@@ -29,18 +29,18 @@ export default function TeamMembers({
   members: TeamMemberItem[];
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Team Members</CardTitle>
+    <Card className="gap-0 rounded-none border-0 border-t border-border bg-transparent py-0 shadow-none xl:border-t-0 xl:border-l xl:pl-6">
+      <CardHeader className="border-b border-border px-0 pb-4">
+        <CardTitle className="text-lg font-medium">Team members</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-0 pt-5">
         {members.length === 0 ? (
           <p className="text-sm text-muted-foreground">No members yet</p>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             {members.map((member) => (
               <div key={member.id} className="flex items-center gap-2">
-                <Avatar>
+                <Avatar className="size-8">
                   <AvatarImage src={member.user.image ?? undefined} />
                   <AvatarFallback>
                     {getInitials(member.user.name, member.user.email)}

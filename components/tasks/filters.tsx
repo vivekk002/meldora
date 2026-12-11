@@ -28,9 +28,9 @@ export default function Filters({
   const hasFilters = priority !== "all" || status !== "all";
 
   return (
-    <div className="flex gap-2 items-center flex-wrap">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       <Select value={priority} onValueChange={onPriorityChange}>
-        <SelectTrigger className="w-36" aria-label="Filter by priority">
+        <SelectTrigger className="min-w-0 flex-1 sm:w-36 sm:flex-none" aria-label="Filter by priority">
           <SelectValue placeholder="Priority" />
         </SelectTrigger>
         <SelectContent>
@@ -43,7 +43,7 @@ export default function Filters({
       </Select>
 
       <Select value={status} onValueChange={onStatusChange}>
-        <SelectTrigger className="w-36" aria-label="Filter by status">
+        <SelectTrigger className="min-w-0 flex-1 sm:w-36 sm:flex-none" aria-label="Filter by status">
           <SelectValue placeholder="Status" />
         </SelectTrigger>
         <SelectContent>

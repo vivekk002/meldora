@@ -10,4 +10,8 @@ export const registerSchema = z.object({
   role: z.enum(["ADMIN", "MEMBER"]).optional(),
 });
 
+export const provisionUserSchema = z.object({
+  role: z.enum(["ADMIN", "MEMBER"]),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;

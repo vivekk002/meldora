@@ -1,7 +1,9 @@
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth";
+import { getActiveWorkspace, ACTIVE_WORKSPACE_COOKIE } from "@/lib/active-workspace";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { authorizedWorkspaceWhere } from "@/lib/workspace-authorization";
 
 export const GET = async () => {
   try {
@@ -10,11 +12,7 @@ export const GET = async () => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      include: { workspace: true },
-      orderBy: { joinedAt: "asc" },
-    });
+    const membership = await getActiveWorkspace(session.user.id);
 
     if (!membership) {
       return NextResponse.json(
@@ -24,7 +22,7 @@ export const GET = async () => {
     }
 
     const members = await prisma.workspaceMember.findMany({
-      where: { workspaceId: membership.workspaceId },
+      where: { workspaceId: membership.workspaceId, workspace: authorizedWorkspaceWhere(session.user.id, "read") },
       include: {
         user: { select: { id: true, name: true, email: true, image: true } },
       },
@@ -69,7 +67,9 @@ export const POST = async (req: NextRequest) => {
       select: { id: true, name: true },
     });
 
-    return NextResponse.json(workspace, { status: 201 });
+    const response = NextResponse.json(workspace, { status: 201 });
+    response.cookies.set(ACTIVE_WORKSPACE_COOKIE, workspace.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+    return response;
   } catch (error) {
     logger.error("Internal server error", { error });
     return NextResponse.json(

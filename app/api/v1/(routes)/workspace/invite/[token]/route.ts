@@ -2,6 +2,9 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { currentUser } from "@clerk/nextjs/server";
+import { ACTIVE_WORKSPACE_COOKIE } from "@/lib/active-workspace";
+import { notifyWorkspace } from "@/lib/app-notifications";
 
 type Params = { params: Promise<{ token: string }> };
 
@@ -60,30 +63,32 @@ export async function POST(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: "Invitation expired" }, { status: 410 });
     }
 
-    if (
-      invitation.email.toLowerCase() !== session.user.email?.toLowerCase()
-    ) {
+    const identity = await currentUser();
+    const email = identity?.primaryEmailAddress;
+    if (email?.verification?.status !== "verified" || invitation.email.toLowerCase() !== email.emailAddress.toLowerCase() || email.emailAddress.toLowerCase() !== session.user.email?.toLowerCase()) {
       return NextResponse.json(
         { error: "This invitation is for a different email address" },
         { status: 403 },
       );
     }
 
-    const existing = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id, workspaceId: invitation.workspaceId },
-    });
-
-    if (!existing) {
-      await prisma.workspaceMember.create({
-        data: {
-          userId: session.user.id,
-          workspaceId: invitation.workspaceId,
-          role: invitation.role,
-        },
+    const consumed = await prisma.$transaction(async (tx) => {
+      const deleted = await tx.invitation.deleteMany({ where: { id: invitation.id, expiresAt: { gt: new Date() } } });
+      if (!deleted.count) return false;
+      const previous = await tx.workspaceMember.findUnique({ where: { userId_workspaceId: { userId: session.user.id, workspaceId: invitation.workspaceId } }, select: { id: true } });
+      await tx.workspaceMember.upsert({
+        where: { userId_workspaceId: { userId: session.user.id, workspaceId: invitation.workspaceId } },
+        create: { userId: session.user.id, workspaceId: invitation.workspaceId, role: invitation.role },
+        update: {},
       });
-    }
+      if (!previous) await notifyWorkspace(tx, { workspaceId: invitation.workspaceId, actorId: session.user.id, type: "MEMBER_JOINED", adminsOnly: true });
+      return true;
+    });
+    if (!consumed) return NextResponse.json({ error: "Invitation is no longer available" }, { status: 404 });
 
-    return NextResponse.json({ message: "Joined workspace" }, { status: 200 });
+    const response = NextResponse.json({ message: "Joined workspace" }, { status: 200 });
+    response.cookies.set(ACTIVE_WORKSPACE_COOKIE, invitation.workspaceId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+    return response;
   } catch (error) {
     logger.error("Internal server error", { error });
     return NextResponse.json(

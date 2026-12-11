@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import DocumentsClient from "@/components/documents/documents-client";
 import NoWorkspace from "@/components/dashboard/no-workspace";
+import { getActiveWorkspace } from "@/lib/active-workspace";
+import { hasWorkspaceCapability, workspaceResourceScope } from "@/lib/workspace-authorization";
 
 export default async function DocumentsPage() {
   const session = await auth();
@@ -10,17 +12,14 @@ export default async function DocumentsPage() {
     redirect("/login");
   }
 
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: session.user.id },
-    orderBy: { joinedAt: "asc" },
-  });
+  const membership = await getActiveWorkspace(session.user.id);
 
   if (!membership) {
     return <NoWorkspace />;
   }
 
   const documents = await prisma.document.findMany({
-    where: { workspaceId: membership.workspaceId },
+    where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read") },
     orderBy: { updatedAt: "desc" },
     include: { author: { select: { name: true, image: true } } },
   });
@@ -31,12 +30,14 @@ export default async function DocumentsPage() {
     createdAt: d.createdAt.toISOString(),
     updatedAt: d.updatedAt.toISOString(),
     author: { name: d.author.name, image: d.author.image },
+    canDelete: hasWorkspaceCapability(membership.role, "write") && (membership.role === "ADMIN" || d.authorId === session.user.id),
   }));
 
   return (
     <DocumentsClient
       workspaceId={membership.workspaceId}
       initialDocuments={serialized}
+      canWrite={hasWorkspaceCapability(membership.role, "write")}
     />
   );
 }

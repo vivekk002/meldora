@@ -36,18 +36,19 @@ function getInitials(name: string | null) {
 
 export default function Activity({ activities }: { activities: ActivityItem[] }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recent Activity</CardTitle>
+    <Card className="gap-0 rounded-none border-0 bg-transparent py-0 shadow-none">
+      <CardHeader className="border-b border-border px-0 pb-4">
+        <CardTitle className="text-lg font-medium">Recent activity</CardTitle>
       </CardHeader>
-      <CardContent className="max-h-[350px] overflow-y-auto">
+      <CardContent className="max-h-[350px] overflow-y-auto px-0 pt-5">
         {activities.length === 0 ? (
           <p className="text-sm text-muted-foreground">No recent activity</p>
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="relative flex flex-col gap-0 before:absolute before:bottom-5 before:left-[15px] before:top-5 before:w-px before:bg-border">
             {activities.map((activity) => (
-              <div key={activity.id} className="flex items-center gap-3">
-                <Avatar>
+              <div key={activity.id} className="relative flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <span aria-hidden="true" className="absolute left-[12px] top-1/2 size-2 -translate-y-1/2 rounded-full border-2 border-background bg-primary" />
+                <Avatar className="ml-8 size-8 ring-2 ring-background">
                   <AvatarImage src={activity.user.image ?? undefined} />
                   <AvatarFallback>{getInitials(activity.user.name)}</AvatarFallback>
                 </Avatar>

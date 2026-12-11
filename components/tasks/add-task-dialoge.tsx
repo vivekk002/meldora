@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { PlusIcon } from "lucide-react";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
 import {
@@ -13,6 +12,7 @@ import {
 } from "../ui/select";
 import { DatePicker } from "../ui/date-picker";
 import { Button } from "../ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../ui/dialog";
 
 interface AddTaskDialogueProps {
   open: boolean;
@@ -68,27 +68,26 @@ export default function AddTaskDialogue({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-background p-6 rounded-lg shadow-lg max-w-md w-full border border-border relative">
-        <PlusIcon
-          className="absolute right-4 top-4 cursor-pointer rotate-45 hover:text-red-600 w-6 h-6 transition-colors"
-          onClick={() => setOpen(false)}
-        />
-        <h1 className="text-2xl font-semibold text-center mb-4 text-primary">
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent>
+        <DialogTitle className="mb-1 text-xl font-semibold">
           Add a new Task
-        </h1>
+        </DialogTitle>
+        <DialogDescription className="mb-4 text-sm text-muted-foreground">Add the details your team needs to get started.</DialogDescription>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label>Title</Label>
+            <Label htmlFor="new-task-title">Title</Label>
             <Input
+              id="new-task-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Task title"
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>Description</Label>
+            <Label htmlFor="new-task-description">Description</Label>
             <Input
+              id="new-task-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Task description"
@@ -99,9 +98,9 @@ export default function AddTaskDialogue({
             <DatePicker date={date} setDate={setDate} />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>Priority</Label>
+            <Label htmlFor="new-task-priority">Priority</Label>
             <Select value={priority} onValueChange={setPriority}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="new-task-priority" className="w-full">
                 <SelectValue placeholder="Select a priority" />
               </SelectTrigger>
               <SelectContent>
@@ -113,9 +112,9 @@ export default function AddTaskDialogue({
             </Select>
           </div>
           <div className="flex flex-col gap-2">
-            <Label>Status</Label>
+            <Label htmlFor="new-task-status">Status</Label>
             <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="new-task-status" className="w-full">
                 <SelectValue placeholder="Select a status" />
               </SelectTrigger>
               <SelectContent>
@@ -134,7 +133,8 @@ export default function AddTaskDialogue({
         >
           {loading ? "Creating..." : "Create Task"}
         </Button>
-      </div>
-    </div>
+        <Button variant="ghost" className="mt-2 w-full" onClick={() => setOpen(false)}>Cancel</Button>
+      </DialogContent>
+    </Dialog>
   );
 }

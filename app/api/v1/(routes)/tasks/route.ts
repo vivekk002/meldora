@@ -1,6 +1,8 @@
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/active-workspace";
+import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
 import { CreateTaskInput } from "@/types/types";
 import { ActivityType } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -22,10 +24,7 @@ export const POST = async (req: NextRequest) => {
       );
     }
 
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      orderBy: { joinedAt: "asc" },
-    });
+    const membership = await getActiveWorkspace(session.user.id);
 
     if (!membership) {
       return NextResponse.json(
@@ -34,7 +33,9 @@ export const POST = async (req: NextRequest) => {
       );
     }
 
-    const task = await prisma.task.create({
+    const task = await prisma.$transaction(async (tx) => {
+    await lockWorkspaceWrite(tx, session.user.id, membership.workspaceId);
+    const task = await tx.task.create({
       data: {
         title,
         description: description ?? null,
@@ -46,7 +47,7 @@ export const POST = async (req: NextRequest) => {
       },
     });
 
-    await prisma.activity.create({
+    const activity = await tx.activity.create({
       data: {
         type: ActivityType.TASK_CREATED,
         metadata: JSON.stringify({ title }),
@@ -55,9 +56,17 @@ export const POST = async (req: NextRequest) => {
         taskId: task.id,
       },
     });
+    const members = await tx.workspaceMember.findMany({
+      where: { workspaceId: membership.workspaceId, userId: { not: session.user.id } },
+      select: { userId: true },
+    });
+    await tx.notification.createMany({ data: members.map(({ userId }) => ({ recipientId: userId, workspaceId: membership.workspaceId, activityId: activity.id })) });
+    return task;
+    });
 
     return NextResponse.json(task, { status: 201 });
   } catch (error) {
+    if (error instanceof WorkspaceWriteDenied) return NextResponse.json({ error: "Workspace not found or write access denied" }, { status: 404 });
     logger.error("Internal server error", { error });
     return NextResponse.json(
       { error: "Internal Server Error" },
@@ -73,17 +82,14 @@ export const GET = async () => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      orderBy: { joinedAt: "asc" },
-    });
+    const membership = await getActiveWorkspace(session.user.id);
 
     if (!membership) {
       return NextResponse.json([], { status: 200 });
     }
 
     const tasks = await prisma.task.findMany({
-      where: { workspaceId: membership.workspaceId },
+      where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read") },
       orderBy: { createdAt: "desc" },
       include: {
         creator: { select: { name: true } },

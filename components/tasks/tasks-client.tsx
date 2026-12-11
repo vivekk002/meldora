@@ -13,9 +13,11 @@ import { TaskItem } from "@/types/types";
 export default function TasksClient({
   initialTasks,
   selectedTaskId,
+  canWrite,
 }: {
   initialTasks: TaskItem[];
   selectedTaskId?: string;
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
@@ -52,7 +54,8 @@ export default function TasksClient({
 
   return (
     <div>
-      <div className="flex justify-between items-center border-b pb-5 flex-wrap gap-3">
+      <div className="space-y-4 border-b pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold">Tasks</h1><p className="mt-1 text-sm text-muted-foreground">Track the work in your workspace.</p></div>{canWrite && <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" /> Add Task</Button>}</div>
         <Filters
           priority={priority}
           status={status}
@@ -63,9 +66,6 @@ export default function TasksClient({
             setStatus("all");
           }}
         />
-        <Button onClick={() => setAddOpen(true)}>
-          <Plus className="h-4 w-4" /> Add Task
-        </Button>
       </div>
 
       {filtered.length === 0 ? (
@@ -101,6 +101,7 @@ export default function TasksClient({
             }
           }}
           task={activeTask}
+          canWrite={canWrite}
           onDeleted={reload}
           onUpdated={(updatedTask) => {
             reload();
