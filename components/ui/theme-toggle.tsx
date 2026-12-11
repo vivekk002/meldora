@@ -6,7 +6,7 @@ import { Button } from "../ui/button";
 import { MoonIcon, SunIcon } from "lucide-react";
 
 export function ThemeToggle() {
-  const { setTheme, theme } = useTheme();
+  const { setTheme, resolvedTheme } = useTheme();
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -17,11 +17,13 @@ export function ThemeToggle() {
 
   return (
     <Button
-      onClick={() => {
-        setTheme(theme === "dark" ? "light" : "dark");
-      }}
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+      variant="ghost"
+      size="icon"
+      className="size-10"
+      aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
     >
-      {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+      {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
     </Button>
   );
 }

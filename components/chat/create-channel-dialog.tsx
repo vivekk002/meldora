@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { PlusIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface CreateChannelDialogProps {
   open: boolean;
   setOpen: (open: boolean) => void;
-  onCreated: () => void;
+  onCreated: (channel: { id: string; name: string; description: string | null }) => void;
 }
 
 export default function CreateChannelDialog({
@@ -20,12 +20,14 @@ export default function CreateChannelDialog({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   if (!open) return null;
 
   const create = async () => {
     if (!name.trim()) return;
     setLoading(true);
+    setError("");
     try {
       const res = await fetch("/api/v1/channels", {
         method: "POST",
@@ -36,30 +38,35 @@ export default function CreateChannelDialog({
         }),
       });
       if (res.ok) {
+        const channel = await res.json();
         setName("");
         setDescription("");
         setOpen(false);
-        onCreated();
+        onCreated(channel);
+      } else {
+        const body = await res.json().catch(() => null);
+        setError(body?.error || "Could not create the channel. Please try again.");
       }
+    } catch {
+      setError("Could not create the channel. Please check your connection and try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-background p-6 rounded-lg shadow-lg max-w-md w-full border border-border relative">
-        <PlusIcon
-          className="absolute right-4 top-4 cursor-pointer rotate-45 hover:text-red-600 w-6 h-6 transition-colors"
-          onClick={() => setOpen(false)}
-        />
-        <h2 className="text-xl font-semibold mb-4 text-primary">
-          New Channel
-        </h2>
+    <Dialog open={open} onOpenChange={(value) => { if (!loading) setOpen(value); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="text-xl font-semibold text-primary">New Channel</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">Create a channel for your workspace.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label>Channel name</Label>
+            <Label htmlFor="channel-name">Channel name</Label>
             <Input
+              id="channel-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. general"
@@ -67,23 +74,26 @@ export default function CreateChannelDialog({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>Description</Label>
+            <Label htmlFor="channel-description">Description</Label>
             <Input
+              id="channel-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What is this channel about?"
             />
           </div>
         </div>
-        <div className="flex justify-end gap-2 mt-6">
-          <Button variant="outline" onClick={() => setOpen(false)}>
+        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={loading} onClick={() => setOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={create} disabled={loading || !name.trim()}>
+          <Button type="submit" disabled={loading || !name.trim()}>
             {loading ? "Creating..." : "Create"}
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

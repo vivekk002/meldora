@@ -16,6 +16,7 @@ import {
 } from "../ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Badge } from "../ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface MemberItem {
   id: string;
@@ -54,6 +55,26 @@ export default function TeamClient({
   const [inviteUrl, setInviteUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<InvitationItem | null>(null);
+  const [revokeError, setRevokeError] = useState("");
+  const [revoking, setRevoking] = useState(false);
+
+  const revokeInvitation = async () => {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    setRevokeError("");
+    try {
+      const res = await fetch(`/api/v1/workspace/invite/by-id/${encodeURIComponent(revokeTarget.id)}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Could not revoke invitation.");
+      }
+      setInvitations((current) => current.filter((inv) => inv.id !== revokeTarget.id));
+      setRevokeTarget(null);
+    } catch (error) {
+      setRevokeError(error instanceof Error ? error.message : "Could not revoke invitation.");
+    } finally { setRevoking(false); }
+  };
 
   const reloadMembers = async () => {
     const res = await fetch("/api/v1/workspace");
@@ -116,10 +137,10 @@ export default function TeamClient({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex justify-between items-center">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold">Team</h1>
-          <p className="text-muted-foreground">{workspaceName}</p>
+          <p className="break-words text-muted-foreground">{workspaceName}</p>
         </div>
         {isAdmin && (
           <Button onClick={() => setInviteOpen(true)}>
@@ -137,8 +158,9 @@ export default function TeamClient({
             {members.map((member) => (
               <div
                 key={member.id}
-                className="flex items-center gap-3 py-2 border-b last:border-0"
+                className="flex flex-wrap items-center gap-3 border-b py-3 last:border-0 sm:flex-nowrap"
               >
+                <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto">
                 <Avatar>
                   <AvatarImage src={member.user.image ?? undefined} />
                   <AvatarFallback>
@@ -156,6 +178,7 @@ export default function TeamClient({
                     {member.user.email}
                   </span>
                 </div>
+                </div>
                 <span className="text-xs text-muted-foreground hidden sm:block">
                   Joined {format(new Date(member.joinedAt), "MMM d, yyyy")}
                 </span>
@@ -164,7 +187,7 @@ export default function TeamClient({
                     value={member.role}
                     onValueChange={(role) => changeRole(member.id, role)}
                   >
-                    <SelectTrigger className="w-28">
+                    <SelectTrigger className="w-28" aria-label={`Role for ${member.user.name || member.user.email}`}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -204,9 +227,9 @@ export default function TeamClient({
               {invitations.map((inv) => (
                 <div
                   key={inv.id}
-                  className="flex items-center gap-3 py-2 border-b last:border-0"
+                  className="flex flex-wrap items-center gap-3 border-b py-3 last:border-0 sm:flex-nowrap"
                 >
-                  <div className="flex flex-col flex-1 min-w-0">
+                  <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-auto">
                     <span className="text-sm font-medium truncate">
                       {inv.email}
                     </span>
@@ -227,6 +250,9 @@ export default function TeamClient({
                     )}
                     Copy link
                   </Button>
+                  <Button variant="ghost" size="icon" aria-label={`Revoke invitation for ${inv.email}`} onClick={() => { setRevokeError(""); setRevokeTarget(inv); }}>
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
                 </div>
               ))}
             </div>
@@ -234,12 +260,27 @@ export default function TeamClient({
         </Card>
       )}
 
+      <Dialog open={!!revokeTarget} onOpenChange={(open) => { if (!open && !revoking) setRevokeTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Revoke invitation?</DialogTitle>
+            <DialogDescription>The invitation for {revokeTarget?.email} will no longer work.</DialogDescription>
+          </DialogHeader>
+          {revokeError && <p role="alert" className="text-sm text-destructive">{revokeError}</p>}
+          <DialogFooter>
+            <Button variant="outline" disabled={revoking} onClick={() => setRevokeTarget(null)}>Cancel</Button>
+            <Button variant="destructive" disabled={revoking} onClick={() => void revokeInvitation()}>{revoking ? "Revoking..." : "Revoke invitation"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {inviteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-background p-6 rounded-lg shadow-lg max-w-md w-full border border-border">
-            <h2 className="text-xl font-semibold mb-4 text-primary">
+        <Dialog open={inviteOpen} onOpenChange={(open) => { setInviteOpen(open); if (!open) setInviteUrl(""); }}>
+          <DialogContent>
+            <DialogTitle className="text-xl font-semibold mb-1">
               Invite Member
-            </h2>
+            </DialogTitle>
+            <DialogDescription className="mb-4 text-sm text-muted-foreground">Invite someone to join this workspace.</DialogDescription>
             {inviteUrl ? (
               <div className="flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">
@@ -250,7 +291,7 @@ export default function TeamClient({
                     readOnly
                     value={`${window.location.origin}${inviteUrl}`}
                   />
-                  <Button onClick={() => copy(inviteUrl)}>
+                  <Button onClick={() => copy(inviteUrl)} aria-label="Copy invitation link">
                     {copied ? (
                       <Check className="h-4 w-4" />
                     ) : (
@@ -272,18 +313,20 @@ export default function TeamClient({
             ) : (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                  <Label>Email</Label>
+                  <Label htmlFor="invite-email">Email</Label>
                   <Input
+                    id="invite-email"
                     type="email"
+                    autoComplete="email"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
                     placeholder="colleague@example.com"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label>Role</Label>
+                  <Label htmlFor="invite-role">Role</Label>
                   <Select value={inviteRole} onValueChange={setInviteRole}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger id="invite-role" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -309,8 +352,8 @@ export default function TeamClient({
                 </div>
               </div>
             )}
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

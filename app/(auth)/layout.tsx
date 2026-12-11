@@ -8,7 +8,7 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-muted/30 to-primary/5">
+    <div className="min-h-svh bg-background">
       <div className="container mx-auto px-4">
         {/* Logo/Header */}
         <div className="flex items-center justify-center pt-8 pb-4">

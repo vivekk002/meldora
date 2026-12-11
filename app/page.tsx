@@ -11,12 +11,10 @@ export default async function Home() {
     redirect("/dashboard");
   }
   return (
-    <div className="min-h-screen flex flex-col gap-6 items-center bg-background justify-center">
+    <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background py-20">
       <div className="absolute top-4 right-4 flex items-center gap-2 p-2">
         <ThemeToggle />
-        <Link href="/login">
-          <Button>Login</Button>
-        </Link>
+        <Button asChild><Link href="/login">Login</Link></Button>
       </div>
       <div className="flex flex-col gap-4 items-center text-center px-4">
         <h1 className="flex justify-center">
@@ -27,9 +25,7 @@ export default async function Home() {
         </p>
         <div className="flex items-center gap-2 border border-primary rounded-md p-3">
           <span className="text-muted-foreground">New here?</span>
-          <Link href="/signup">
-            <Button>Get Started</Button>
-          </Link>
+          <Button asChild><Link href="/signup">Get Started</Link></Button>
         </div>
       </div>
     </div>

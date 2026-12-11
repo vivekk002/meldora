@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import TeamClient from "@/components/team/team-client";
 import NoWorkspace from "@/components/dashboard/no-workspace";
+import { getActiveWorkspace } from "@/lib/active-workspace";
+import { authorizedWorkspaceWhere } from "@/lib/workspace-authorization";
 
 export default async function TeamPage() {
   const session = await auth();
@@ -10,11 +12,7 @@ export default async function TeamPage() {
     redirect("/login");
   }
 
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: session.user.id },
-    include: { workspace: true },
-    orderBy: { joinedAt: "asc" },
-  });
+  const membership = await getActiveWorkspace(session.user.id);
 
   if (!membership) {
     return <NoWorkspace />;
@@ -24,7 +22,7 @@ export default async function TeamPage() {
 
   const [members, invitations] = await Promise.all([
     prisma.workspaceMember.findMany({
-      where: { workspaceId: membership.workspaceId },
+      where: { workspaceId: membership.workspaceId, workspace: authorizedWorkspaceWhere(session.user.id, "read") },
       include: {
         user: { select: { id: true, name: true, email: true, image: true } },
       },
@@ -35,6 +33,7 @@ export default async function TeamPage() {
           where: {
             workspaceId: membership.workspaceId,
             expiresAt: { gt: new Date() },
+            workspace: { members: { some: { userId: session.user.id, role: "ADMIN" } } },
           },
           orderBy: { createdAt: "desc" },
         })

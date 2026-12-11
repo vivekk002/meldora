@@ -1,6 +1,8 @@
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/active-workspace";
 import { prisma } from "@/lib/prisma";
+import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
 import { NextRequest, NextResponse } from "next/server";
 
 export const GET = async () => {
@@ -10,17 +12,14 @@ export const GET = async () => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      orderBy: { joinedAt: "asc" },
-    });
+    const membership = await getActiveWorkspace(session.user.id);
 
     if (!membership) {
       return NextResponse.json([], { status: 200 });
     }
 
     const channels = await prisma.channel.findMany({
-      where: { workspaceId: membership.workspaceId },
+      where: { workspaceId: membership.workspaceId, isPrivate: false, ...workspaceResourceScope(session.user.id, "read") },
       orderBy: { createdAt: "asc" },
       include: { _count: { select: { messages: true } } },
     });
@@ -42,16 +41,18 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { name, description } = await req.json();
+    const body = await req.json().catch(() => null);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const description = body?.description;
 
-    if (!name) {
-      return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    if (!name || name.length > 80) {
+      return NextResponse.json({ error: "Name must contain 1 to 80 characters" }, { status: 400 });
+    }
+    if (description !== undefined && description !== null && (typeof description !== "string" || description.length > 500)) {
+      return NextResponse.json({ error: "Description must be 500 characters or fewer" }, { status: 400 });
     }
 
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      orderBy: { joinedAt: "asc" },
-    });
+    const membership = await getActiveWorkspace(session.user.id);
 
     if (!membership) {
       return NextResponse.json(
@@ -60,16 +61,22 @@ export const POST = async (req: NextRequest) => {
       );
     }
 
-    const channel = await prisma.channel.create({
-      data: {
-        name,
-        description: description ?? null,
-        workspaceId: membership.workspaceId,
-      },
+    const channel = await prisma.$transaction(async (tx) => {
+      await lockWorkspaceWrite(tx, session.user.id, membership.workspaceId);
+      return tx.channel.create({
+        data: {
+          name,
+          description: typeof description === "string" ? description.trim() || null : null,
+          workspaceId: membership.workspaceId,
+        },
+      });
     });
 
     return NextResponse.json(channel, { status: 201 });
   } catch (error) {
+    if (error instanceof WorkspaceWriteDenied) {
+      return NextResponse.json({ error: "Workspace not found or write access denied" }, { status: 404 });
+    }
     logger.error("Internal server error", { error });
     return NextResponse.json(
       { error: "Internal Server Error" },

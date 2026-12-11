@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/active-workspace";
+import { prisma } from "@/lib/prisma";
+import { lockWorkspaceWrite, WorkspaceWriteDenied } from "@/lib/workspace-authorization";
+import { notifyWorkspace } from "@/lib/app-notifications";
+
+type Params = { params: Promise<{ id: string }> };
+
+export async function GET(_request: Request, { params }: Params) {
+  const session = await auth();
+  if (!session?.user.id) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  const membership = await getActiveWorkspace(session.user.id);
+  if (!membership) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  const { id } = await params;
+  const task = await prisma.task.findFirst({ where: { id, workspaceId: membership.workspaceId, workspace: { members: { some: { userId: session.user.id } } } }, select: { id: true } });
+  if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  const links = await prisma.$queryRaw<{ id: string; title: string }[]>`SELECT d."id", d."title" FROM "DocumentTaskLink" l JOIN "Document" d ON d."id" = l."documentId" AND d."workspaceId" = l."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = l."workspaceId" WHERE l."taskId" = ${id} AND l."workspaceId" = ${membership.workspaceId} AND m."userId" = ${session.user.id} ORDER BY l."createdAt" DESC, d."id" ASC`;
+  return NextResponse.json(links);
+}
+
+async function change(request: Request, { params }: Params, remove: boolean) {
+  const session = await auth();
+  if (!session?.user.id) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  const membership = await getActiveWorkspace(session.user.id);
+  if (!membership) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+  const { id } = await params;
+  const body = await request.json().catch(() => null);
+  if (typeof body?.documentId !== "string" || !body.documentId || body.documentId.length > 128) return NextResponse.json({ error: "Invalid document" }, { status: 400 });
+  try {
+    const ok = await prisma.$transaction(async (tx) => {
+      await lockWorkspaceWrite(tx, session.user.id, membership.workspaceId);
+      const [task, document] = await Promise.all([
+        tx.task.findFirst({ where: { id, workspaceId: membership.workspaceId }, select: { id: true, creatorId: true } }),
+        tx.document.findFirst({ where: { id: body.documentId, workspaceId: membership.workspaceId }, select: { id: true, authorId: true } }),
+      ]);
+      if (!task || !document) return false;
+      if (remove) await tx.$executeRaw`DELETE FROM "DocumentTaskLink" WHERE "taskId" = ${id} AND "documentId" = ${body.documentId} AND "workspaceId" = ${membership.workspaceId}`;
+      else {
+        const inserted = await tx.$executeRaw`INSERT INTO "DocumentTaskLink" ("taskId", "documentId", "workspaceId") VALUES (${id}, ${body.documentId}, ${membership.workspaceId}) ON CONFLICT ("documentId", "taskId") DO NOTHING`;
+        if (inserted) for (const recipientId of new Set([task.creatorId, document.authorId])) await notifyWorkspace(tx, { workspaceId: membership.workspaceId, actorId: session.user.id, type: "DOCUMENT_LINKED", taskId: id, documentId: document.id, recipientId });
+      }
+      return true;
+    });
+    return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Task or document not found" }, { status: 404 });
+  } catch (error) {
+    if (error instanceof WorkspaceWriteDenied) return NextResponse.json({ error: "Write access required" }, { status: 403 });
+    return NextResponse.json({ error: "Could not update document link" }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request, params: Params) { return change(request, params, false); }
+export async function DELETE(request: Request, params: Params) { return change(request, params, true); }

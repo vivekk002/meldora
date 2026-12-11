@@ -2,13 +2,11 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
+import { getActiveWorkspace } from "@/lib/active-workspace";
+import { notifyWorkspace } from "@/lib/app-notifications";
 
 type Params = { params: Promise<{ id: string }> };
-
-// A document is only visible/editable by members of the workspace it belongs to.
-const workspaceMemberScope = (userId: string) => ({
-  workspace: { members: { some: { userId } } },
-});
 
 export async function GET(req: NextRequest, { params }: Params) {
   try {
@@ -18,9 +16,11 @@ export async function GET(req: NextRequest, { params }: Params) {
     }
 
     const { id } = await params;
+    const active = await getActiveWorkspace(session.user.id);
+    if (!active) return NextResponse.json({ error: "Document not found" }, { status: 404 });
 
     const document = await prisma.document.findFirst({
-      where: { id, ...workspaceMemberScope(session.user.id) },
+      where: { id, workspaceId: active.workspaceId, ...workspaceResourceScope(session.user.id, "read") },
       include: { author: { select: { name: true, image: true } } },
     });
 
@@ -46,27 +46,27 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
 
     const { id } = await params;
+    const active = await getActiveWorkspace(session.user.id);
+    if (!active) return NextResponse.json({ error: "Document not found" }, { status: 404 });
     const { title, content } = await req.json();
 
-    const existing = await prisma.document.findFirst({
-      where: { id, ...workspaceMemberScope(session.user.id) },
-      select: { id: true },
+    const document = await prisma.$transaction(async (tx) => {
+      await lockWorkspaceWrite(tx, session.user.id, active.workspaceId);
+      const previous = await tx.$queryRaw<{ title: string; content: string }[]>`SELECT "title", "content" FROM "Document" WHERE "id" = ${id} AND "workspaceId" = ${active.workspaceId} FOR UPDATE`;
+      if (!previous.length) return null;
+      const result = await tx.document.updateMany({
+        where: { id, workspaceId: active.workspaceId, ...workspaceResourceScope(session.user.id, "write"), OR: [{ authorId: session.user.id }, { workspace: { members: { some: { userId: session.user.id, role: "ADMIN" } } } }] },
+        data: { ...(title !== undefined ? { title } : {}), ...(content !== undefined ? { content } : {}) },
+      });
+      if (!result.count) return null;
+      if ((title !== undefined && title !== previous[0].title) || (content !== undefined && content !== previous[0].content)) await notifyWorkspace(tx, { workspaceId: active.workspaceId, actorId: session.user.id, type: "DOCUMENT_UPDATED", documentId: id });
+      return tx.document.findFirst({ where: { id, workspaceId: active.workspaceId, ...workspaceResourceScope(session.user.id, "read") } });
     });
-
-    if (!existing) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
-    }
-
-    const document = await prisma.document.update({
-      where: { id },
-      data: {
-        ...(title !== undefined ? { title } : {}),
-        ...(content !== undefined ? { content } : {}),
-      },
-    });
+    if (!document) return NextResponse.json({ error: "Document not found" }, { status: 404 });
 
     return NextResponse.json(document, { status: 200 });
   } catch (error) {
+    if (error instanceof WorkspaceWriteDenied) return NextResponse.json({ error: "Document not found" }, { status: 404 });
     logger.error("Internal server error", { error });
     return NextResponse.json(
       { error: "Internal Server Error" },
@@ -83,17 +83,11 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     }
 
     const { id } = await params;
+    const active = await getActiveWorkspace(session.user.id);
+    if (!active) return NextResponse.json({ error: "Document not found" }, { status: 404 });
 
-    const existing = await prisma.document.findFirst({
-      where: { id, ...workspaceMemberScope(session.user.id) },
-      select: { id: true },
-    });
-
-    if (!existing) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
-    }
-
-    await prisma.document.delete({ where: { id } });
+    const result = await prisma.document.deleteMany({ where: { id, workspaceId: active.workspaceId, ...workspaceResourceScope(session.user.id, "write"), OR: [{ authorId: session.user.id }, { workspace: { members: { some: { userId: session.user.id, role: "ADMIN" } } } }] } });
+    if (!result.count) return NextResponse.json({ error: "Document not found" }, { status: 404 });
 
     return NextResponse.json({ message: "Document deleted" }, { status: 200 });
   } catch (error) {

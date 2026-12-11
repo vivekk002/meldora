@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { CheckSquare, FileText, Search } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getActiveWorkspace } from "@/lib/active-workspace";
+import { workspaceResourceScope } from "@/lib/workspace-authorization";
 
 interface SearchPageProps {
   searchParams: Promise<{ q?: string | string[] }>;
@@ -24,11 +26,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   let hasWorkspace = true;
 
   if (isQueryValid) {
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      orderBy: { joinedAt: "asc" },
-      select: { workspaceId: true },
-    });
+    const membership = await getActiveWorkspace(session.user.id);
 
     hasWorkspace = Boolean(membership);
 
@@ -37,6 +35,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         prisma.document.findMany({
           where: {
             workspaceId: membership.workspaceId,
+            ...workspaceResourceScope(session.user.id, "read"),
             title: { contains: query, mode: "insensitive" },
           },
           select: { id: true, title: true },
@@ -46,6 +45,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         prisma.task.findMany({
           where: {
             workspaceId: membership.workspaceId,
+            ...workspaceResourceScope(session.user.id, "read"),
             title: { contains: query, mode: "insensitive" },
           },
           select: { id: true, title: true },

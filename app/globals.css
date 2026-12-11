@@ -49,13 +49,13 @@
 
 :root {
   --radius: 0.625rem;
-  /* Brand palette: parchment, forest, copper, and ink. */
-  --brand-parchment: #f5f3ec;
+  /* Meldora's forest mark on a quiet, paper-tinted neutral ramp. */
+  --brand-parchment: #f7f6f2;
   --brand-paper: #fffefa;
-  --brand-forest: #25483f;
+  --brand-forest: #285548;
+  --brand-ink: #242925;
+  --brand-stone: #dfded8;
   --brand-copper: #b66a45;
-  --brand-ink: #252a27;
-  --brand-stone: #ddd9ce;
 
   /* Light theme semantic tokens */
   --background: var(--brand-parchment);
@@ -66,66 +66,66 @@
   --popover-foreground: var(--brand-ink);
   --primary: var(--brand-forest);
   --primary-foreground: #fffefa;
-  --secondary: #e9e7df;
+  --secondary: #eeede8;
   --secondary-foreground: var(--brand-ink);
-  --muted: #eeece5;
-  --muted-foreground: #686b65;
-  --accent: #f0e3d9;
-  --accent-foreground: #713f2a;
+  --muted: #efeee9;
+  --muted-foreground: #626760;
+  --accent: #e7eee9;
+  --accent-foreground: #244b3e;
   --destructive: oklch(0.577 0.245 27.325);
   --border: var(--brand-stone);
   --input: var(--brand-stone);
   --ring: var(--brand-forest);
 
-  /* Charts retain distinct hues for legibility; copper is the brand highlight. */
+  /* Chart colors stay distinct because each one identifies a data series. */
   --chart-1: var(--brand-forest);
   --chart-2: var(--brand-copper);
   --chart-3: oklch(0.58 0.11 220);
   --chart-4: oklch(0.72 0.13 85);
   --chart-5: oklch(0.62 0.12 330);
 
-  --sidebar: #efede6;
+  --sidebar: #f1f0eb;
   --sidebar-foreground: var(--brand-ink);
   --sidebar-primary: var(--brand-forest);
   --sidebar-primary-foreground: #fffefa;
-  --sidebar-accent: #e4e2d9;
+  --sidebar-accent: #e7eee9;
   --sidebar-accent-foreground: var(--brand-ink);
   --sidebar-border: var(--brand-stone);
   --sidebar-ring: var(--brand-forest);
 }
 
 .dark {
-  --background: #1d2521;
-  --foreground: #eeeae0;
-  --card: #252e29;
-  --card-foreground: #eeeae0;
-  --popover: #252e29;
-  --popover-foreground: #eeeae0;
-  --primary: #8fb5a2;
-  --primary-foreground: #17211c;
-  --secondary: #303a34;
-  --secondary-foreground: #eeeae0;
-  --muted: #2a332e;
-  --muted-foreground: #b0b5ac;
-  --accent: #50392e;
-  --accent-foreground: #f0c3a5;
+  --background: #141715;
+  --foreground: #eceee9;
+  --card: #1b1f1c;
+  --card-foreground: #eceee9;
+  --popover: #1b1f1c;
+  --popover-foreground: #eceee9;
+  --primary: #a1c3b1;
+  --primary-foreground: #17211b;
+  --secondary: #252a27;
+  --secondary-foreground: #eceee9;
+  --muted: #222724;
+  --muted-foreground: #b1b8b1;
+  --accent: #28352e;
+  --accent-foreground: #c4d8cb;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #3b4640;
-  --input: #3b4640;
-  --ring: #8fb5a2;
-  --chart-1: #8fb5a2;
-  --chart-2: #d28c66;
+  --border: #343a35;
+  --input: #343a35;
+  --ring: #a1c3b1;
+  --chart-1: #a1c3b1;
+  --chart-2: #d9a47e;
   --chart-3: oklch(0.72 0.1 220);
   --chart-4: oklch(0.8 0.12 85);
   --chart-5: oklch(0.72 0.12 330);
-  --sidebar: #202923;
-  --sidebar-foreground: #eeeae0;
-  --sidebar-primary: #8fb5a2;
-  --sidebar-primary-foreground: #17211c;
-  --sidebar-accent: #303a34;
-  --sidebar-accent-foreground: #eeeae0;
-  --sidebar-border: #3b4640;
-  --sidebar-ring: #8fb5a2;
+  --sidebar: #181c19;
+  --sidebar-foreground: #eceee9;
+  --sidebar-primary: #a1c3b1;
+  --sidebar-primary-foreground: #17211b;
+  --sidebar-accent: #252a27;
+  --sidebar-accent-foreground: #eceee9;
+  --sidebar-border: #343a35;
+  --sidebar-ring: #a1c3b1;
 }
 
 @layer base {
@@ -134,5 +134,29 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, a, [role="button"] {
+    touch-action: manipulation;
+  }
+  @media (pointer: coarse) {
+    input, textarea, select {
+      font-size: 1rem;
+    }
+  }
+  @media (max-width: 767px) and (pointer: coarse) {
+    [data-slot="button"], [data-slot="sidebar-menu-button"], [data-slot="select-trigger"] {
+      min-height: 2.75rem;
+    }
+    [data-slot="button"][data-size^="icon"] {
+      min-width: 2.75rem;
+    }
   }
 }

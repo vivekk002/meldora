@@ -1,0 +1,80 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { NextResponse } from "next/server";
+import { currentUser } from "@clerk/nextjs/server";
+import { Prisma } from "@prisma/client";
+
+type AppItem = { id: string; readAt: Date | null; createdAt: Date; actor: string | null; workspaceId: string; workspace: string; type: string; title: string | null; resourceId: string | null; messageCount: number };
+
+export async function GET() {
+  const session = await auth();
+  if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const scope = {
+    recipientId: session.user.id,
+    workspace: { members: { some: { userId: session.user.id } } },
+    OR: [
+      { activity: { task: { isNot: null } } },
+      { activity: { document: { isNot: null } } },
+    ],
+  };
+  const identity = await currentUser();
+  const email = identity?.primaryEmailAddress;
+  const verifiedEmail = email?.verification?.status === "verified" && email.emailAddress.toLowerCase() === session.user.email?.toLowerCase() ? email.emailAddress : null;
+  const accessible = Prisma.sql`n."recipientId" = ${session.user.id}
+    AND EXISTS (SELECT 1 FROM "WorkspaceMember" wm WHERE wm."workspaceId" = n."workspaceId" AND wm."userId" = ${session.user.id})
+    AND CASE
+      WHEN n."type" = 'CHAT_MESSAGE' THEN c."id" IS NOT NULL AND c."isPrivate" = false AND c."workspaceId" = n."workspaceId"
+      WHEN n."type" = 'TASK_STATUS' THEN t."id" IS NOT NULL AND t."workspaceId" = n."workspaceId"
+      WHEN n."type" IN ('DECISION_CREATED', 'DECISION_STATUS') THEN dec."id" IS NOT NULL AND dec."workspaceId" = n."workspaceId"
+      WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN d."id" IS NOT NULL AND d."workspaceId" = n."workspaceId"
+      WHEN n."type" IN ('MEMBER_JOINED', 'ROLE_CHANGED') THEN true
+      ELSE false END`;
+  const joins = Prisma.sql`FROM "AppNotification" n JOIN "Workspace" w ON w."id" = n."workspaceId" JOIN "User" actor ON actor."id" = n."actorId"
+    LEFT JOIN "Task" t ON t."id" = n."taskId" LEFT JOIN "Document" d ON d."id" = n."documentId" LEFT JOIN "Decision" dec ON dec."id" = n."decisionId" LEFT JOIN "Channel" c ON c."id" = n."channelId"`;
+  const [items, unread, invitations, appItems, appUnread] = await Promise.all([
+    prisma.notification.findMany({
+      where: scope,
+      orderBy: { createdAt: "desc" }, take: 30,
+      include: { activity: { include: { user: { select: { name: true } }, task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } } }, workspace: { select: { name: true } } },
+    }),
+    prisma.notification.count({ where: { ...scope, readAt: null } }),
+    verifiedEmail ? prisma.invitation.findMany({
+      where: { email: { equals: verifiedEmail, mode: "insensitive" }, expiresAt: { gt: new Date() }, workspace: { members: { none: { userId: session.user.id } } } },
+      select: { id: true, token: true, createdAt: true, workspace: { select: { name: true } } },
+      orderBy: { createdAt: "desc" }, take: 30,
+    }) : Promise.resolve([]),
+    prisma.$queryRaw<AppItem[]>`SELECT n."id", n."readAt", n."updatedAt" AS "createdAt", actor."name" AS "actor", n."workspaceId", w."name" AS "workspace", n."type", n."messageCount", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN d."title" ELSE COALESCE(t."title", dec."title", c."name") END AS "title", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN n."documentId" ELSE COALESCE(n."taskId", n."decisionId", n."channelId") END AS "resourceId" ${joins} WHERE ${accessible} ORDER BY n."updatedAt" DESC, n."id" DESC LIMIT 30`,
+    prisma.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) AS "count" ${joins} WHERE ${accessible} AND n."readAt" IS NULL`,
+  ]);
+  const invitationCount = verifiedEmail ? await prisma.invitation.count({ where: { email: { equals: verifiedEmail, mode: "insensitive" }, expiresAt: { gt: new Date() }, workspace: { members: { none: { userId: session.user.id } } } } }) : 0;
+  const newItems = appItems.map((item) => ({ ...item, actor: item.actor || "A teammate", title: item.title || "", href: item.type === "CHAT_MESSAGE" ? `/dashboard/chat?channel=${encodeURIComponent(item.resourceId!)}` : item.type === "TASK_STATUS" ? `/dashboard/tasks?task=${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DOCUMENT_") ? `/dashboard/documents/${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DECISION_") ? `/dashboard/decisions?decision=${encodeURIComponent(item.resourceId!)}` : "/dashboard/team", source: "app" }));
+  return NextResponse.json({ unread: unread + invitationCount + Number(appUnread[0]?.count ?? 0), items: [...invitations.map((inv) => ({ id: inv.id, readAt: null, createdAt: inv.createdAt, actor: "", workspaceId: null, workspace: inv.workspace.name, type: "INVITATION", title: "", href: `/invite/${encodeURIComponent(inv.token)}` })), ...newItems, ...items.map((n) => ({
+    id: n.id, readAt: n.readAt, createdAt: n.createdAt,
+    actor: n.activity.user.name || "A teammate", workspaceId: n.workspaceId, workspace: n.workspace.name,
+    type: n.activity.type,
+    title: n.activity.task?.title ?? n.activity.document?.title,
+    href: n.activity.task ? `/dashboard/tasks?task=${encodeURIComponent(n.activity.task.id)}` : `/dashboard/documents/${encodeURIComponent(n.activity.document!.id)}`,
+  }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 30) });
+}
+
+export async function PATCH(request: Request) {
+  const session = await auth();
+  if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const body = await request.json().catch(() => null);
+  if (typeof body?.channelId === "string" && body.channelId.length > 0 && body.channelId.length <= 128) {
+    const through = typeof body.through === "string" ? new Date(body.through) : null;
+    if (!through || Number.isNaN(through.getTime())) return NextResponse.json({ error: "Invalid read time" }, { status: 400 });
+    await prisma.$executeRaw`UPDATE "AppNotification" n SET "readAt" = CURRENT_TIMESTAMP WHERE n."recipientId" = ${session.user.id} AND n."channelId" = ${body.channelId} AND n."type" = 'CHAT_MESSAGE' AND n."readAt" IS NULL AND n."updatedAt" <= ${through} AND EXISTS (SELECT 1 FROM "Channel" c JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" WHERE c."id" = n."channelId" AND c."workspaceId" = n."workspaceId" AND c."isPrivate" = false AND m."userId" = ${session.user.id})`;
+    return NextResponse.json({ ok: true });
+  }
+  if (typeof body?.id !== "string" || body.id.length > 100) return NextResponse.json({ error: "Invalid notification" }, { status: 400 });
+  if (body.source === "app") {
+    const count = await prisma.$executeRaw`UPDATE "AppNotification" n SET "readAt" = CURRENT_TIMESTAMP WHERE n."id" = ${body.id} AND n."recipientId" = ${session.user.id} AND EXISTS (SELECT 1 FROM "WorkspaceMember" m WHERE m."workspaceId" = n."workspaceId" AND m."userId" = ${session.user.id})`;
+    return count ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const result = await prisma.notification.updateMany({
+    where: { id: body.id, recipientId: session.user.id, workspace: { members: { some: { userId: session.user.id } } } },
+    data: { readAt: new Date() },
+  });
+  return result.count ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Not found" }, { status: 404 });
+}

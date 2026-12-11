@@ -1,0 +1,65 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- The custom server runs as CommonJS. */
+const { createServer } = require("node:http");
+const { loadEnvConfig } = require("@next/env");
+
+const dev = process.argv.includes("--dev");
+process.env.NODE_ENV = dev ? "development" : "production";
+loadEnvConfig(process.cwd());
+
+const next = require("next");
+const { attachRealtime } = require("./realtime/server.cjs");
+const { startGitHubRecovery } = require("./realtime/github-recovery.cjs");
+
+const hostname = process.env.HOSTNAME || "0.0.0.0";
+const port = Number(process.env.PORT || 3000);
+const app = next({ dev, hostname, port });
+const handle = app.getRequestHandler();
+const server = createServer((request, response) => handle(request, response));
+const realtime = attachRealtime(server);
+let githubRecovery;
+
+async function start() {
+  await app.prepare();
+  server.listen(port, hostname, () => {
+    console.log(`Meldora listening at http://${hostname}:${port} (${dev ? "development" : "production"})`);
+    githubRecovery = startGitHubRecovery(globalThis.prisma);
+  });
+}
+
+let closing = false;
+async function shutdown(signal) {
+  if (closing) return;
+  closing = true;
+  console.log(`Received ${signal}; closing Meldora`);
+
+  // Next's dev server can retain handles after its HTTP server has closed.
+  // Keep a bounded fallback so Ctrl+C cannot leave the dev lock orphaned.
+  const forceExit = setTimeout(() => {
+    console.error("Meldora shutdown timed out; closing remaining connections");
+    server.closeAllConnections?.();
+    process.exit(1);
+  }, 10_000);
+
+  try {
+    await githubRecovery?.close();
+    await Promise.allSettled([realtime.close(), app.close?.()]);
+    clearTimeout(forceExit);
+    process.exit(0);
+  } catch (error) {
+    console.error("Error while closing Meldora", error);
+    clearTimeout(forceExit);
+    process.exit(1);
+  }
+}
+
+process.once("SIGINT", () => void shutdown("SIGINT"));
+process.once("SIGTERM", () => void shutdown("SIGTERM"));
+
+start().catch(async (error) => {
+  console.error("Unable to start Meldora", error);
+  try {
+    await realtime.close();
+  } finally {
+    process.exitCode = 1;
+  }
+});
