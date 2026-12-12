@@ -12,7 +12,7 @@ const next = require("next");
 const { attachRealtime } = require("./realtime/server.cjs");
 const { startGitHubRecovery } = require("./realtime/github-recovery.cjs");
 
-const hostname = seoAudit ? "localhost" : process.env.HOSTNAME || "0.0.0.0";
+const hostname = seoAudit ? "localhost" : "0.0.0.0";
 const port = seoAudit ? 3001 : Number(process.env.PORT || 3000);
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
