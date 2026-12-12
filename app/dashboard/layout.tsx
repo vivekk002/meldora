@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { prisma } from "@/lib/prisma";
+import { ClerkProvider } from "@clerk/nextjs";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -25,10 +26,10 @@ export default async function DashboardLayout({
   ]);
 
   return (
-    <div className="relative">
+    <ClerkProvider><div className="relative">
       <DashboardShell username={session.user.name || ""} role={active?.role} activeWorkspaceId={active?.workspaceId} workspaces={memberships.map((membership) => membership.workspace)}>
         {children}
       </DashboardShell>
-    </div>
+    </div></ClerkProvider>
   );
 }

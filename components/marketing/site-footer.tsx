@@ -21,6 +21,8 @@ const groups = [
     title: "Meldora",
     links: [
       { href: "/", label: "Home" },
+      { href: "/about", label: "About Meldora" },
+      { href: "/about#contact", label: "Contact support" },
       { href: "/login", label: "Sign in" },
       { href: "/signup", label: "Get started" },
     ],

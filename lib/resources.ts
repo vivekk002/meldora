@@ -3,6 +3,7 @@ export type Resource = {
   type: "guide" | "blog";
   title: string;
   description: string;
+  publishedAt?: string;
   sections: { title: string; paragraphs: string[] }[];
   related: { href: string; label: string }[];
 };

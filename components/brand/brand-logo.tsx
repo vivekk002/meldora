@@ -26,7 +26,7 @@ export function BrandLogo({
   const dimensions = markOnly
     ? { width: 96, height: 96 }
     : { width: 460, height: 112 };
-  const imageClass = `${markOnly ? "aspect-square" : "w-auto"} ${sizeClasses[size]} ${className}`;
+  const imageClass = `w-auto ${markOnly ? "aspect-square" : ""} ${sizeClasses[size]} ${className}`;
 
   return (
     <>

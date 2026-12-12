@@ -6,6 +6,7 @@ import { marketingMetadata } from "@/lib/marketing-metadata";
 import { PublicLayout } from "@/components/marketing/public-layout";
 import { ExploreLink } from "@/components/marketing/page-intro";
 import { Button } from "@/components/ui/button";
+import { getSiteUrl } from "@/lib/seo";
 
 export const metadata = {
   ...marketingMetadata(
@@ -20,7 +21,10 @@ export default async function Home() {
   const session = await auth();
   if (session) redirect("/dashboard");
 
+  const websiteData = JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "Meldora", url: getSiteUrl().toString() }).replace(/</g, "\\u003c");
+
   return <PublicLayout>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: websiteData }} />
     <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-16 sm:px-6 sm:pb-24 sm:pt-24 lg:grid-cols-[1.05fr_.95fr] lg:gap-20 lg:pb-32 lg:pt-32">
       <div>
         <p className="text-sm font-medium text-primary">A workspace for software teams</p>
