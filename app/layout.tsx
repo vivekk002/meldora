@@ -3,6 +3,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ui/theme-provider";
 import type { Metadata } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
+import { getSiteUrl } from "@/lib/seo";
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ["latin"],
@@ -12,9 +13,22 @@ const ibmPlexSans = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Meldora | Collaborative Workspace",
+  metadataBase: getSiteUrl(),
+  title: { default: "Meldora | Workspace for Software Teams", template: "%s | Meldora" },
   description:
-    "Bring your team's conversations, tasks, and shared work together in Meldora.",
+    "Keep your team's tasks, documents, decisions, conversations, and GitHub work together in Meldora.",
+  openGraph: {
+    type: "website",
+    siteName: "Meldora",
+    title: "Meldora | Workspace for Software Teams",
+    description: "Keep your team's tasks, documents, decisions, conversations, and GitHub work together in Meldora.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Meldora | Workspace for Software Teams",
+    description: "Keep your team's tasks, documents, decisions, conversations, and GitHub work together in Meldora.",
+    images: ["/opengraph-image"],
+  },
   icons: {
     icon: "/meldora-mark.svg",
   },

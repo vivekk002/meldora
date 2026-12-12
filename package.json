@@ -12,6 +12,7 @@
     "dev": "node server.cjs --dev",
     "build": "next build",
     "start": "node server.cjs",
+    "seo:local": "node server.cjs --seo-audit",
     "lint": "eslint",
     "test:e2e": "playwright test",
     "test:unit": "vitest run",
