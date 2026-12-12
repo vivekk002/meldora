@@ -25,6 +25,10 @@ Requirements: Node.js 20.9 or newer, PostgreSQL, and a Clerk application.
 
 Open [localhost:3000](http://localhost:3000). The development server runs Next.js and Socket.IO on the same port.
 
+For production, set `SITE_URL` to the canonical public origin, `https://meldora.site`. Requests to other hosts receive a `noindex` header; configure HTTPS and any `www` redirect at the hosting layer. The sitemap lists only published public pages.
+
+To run Lighthouse against indexable public pages locally, first run `npm run build`, then `npm run seo:local` and audit `http://localhost:3001` in a signed-out browser. This server listens only on the local machine; private routes still return `noindex`. Canonical URLs continue to point to the configured production domain. Stop the server with Ctrl+C when finished.
+
 ## GitHub integration
 
 Create and install a GitHub App with read access for pull requests, issues and deployments. Set its slug, client ID, client secret and callback URL in `.env`; the callback must match `GITHUB_APP_CALLBACK_URL` and the origin used to access the app. Generate a stable 32-byte base64 value for `GITHUB_TOKEN_ENCRYPTION_KEY` as shown in `.env.example`.

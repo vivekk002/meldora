@@ -3,15 +3,17 @@ const { createServer } = require("node:http");
 const { loadEnvConfig } = require("@next/env");
 
 const dev = process.argv.includes("--dev");
+const seoAudit = process.argv.includes("--seo-audit");
 process.env.NODE_ENV = dev ? "development" : "production";
+process.env.LOCAL_SEO_AUDIT = seoAudit ? "1" : "0";
 loadEnvConfig(process.cwd());
 
 const next = require("next");
 const { attachRealtime } = require("./realtime/server.cjs");
 const { startGitHubRecovery } = require("./realtime/github-recovery.cjs");
 
-const hostname = process.env.HOSTNAME || "0.0.0.0";
-const port = Number(process.env.PORT || 3000);
+const hostname = seoAudit ? "localhost" : process.env.HOSTNAME || "0.0.0.0";
+const port = seoAudit ? 3001 : Number(process.env.PORT || 3000);
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 const server = createServer((request, response) => handle(request, response));
@@ -22,6 +24,7 @@ async function start() {
   await app.prepare();
   server.listen(port, hostname, () => {
     console.log(`Meldora listening at http://${hostname}:${port} (${dev ? "development" : "production"})`);
+    if (seoAudit) console.log("Local SEO audit mode: public pages are indexable only on localhost:3001.");
     githubRecovery = startGitHubRecovery(globalThis.prisma);
   });
 }

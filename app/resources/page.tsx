@@ -1,0 +1,16 @@
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import { PublicLayout } from "@/components/marketing/public-layout";
+import { marketingMetadata } from "@/lib/marketing-metadata";
+import { resources, resourceUrl } from "@/lib/resources";
+
+export const metadata = marketingMetadata("Software Team Guides and Templates", "Explore Meldora guides, an ADR template and practical articles on tasks, decisions, project documents and GitHub workflows.", "/resources");
+
+export default function ResourcesPage() {
+  return <PublicLayout><div className="mx-auto max-w-6xl px-5 pb-20 pt-16 sm:px-6 sm:pt-24">
+    <p className="text-sm font-medium text-primary">Resources</p><h1 className="mt-4 max-w-3xl text-balance text-4xl font-semibold tracking-tight sm:text-5xl">Guides and templates for software teams</h1><p className="mt-6 max-w-2xl text-lg leading-8 text-muted-foreground">Learn how to use Meldora and explore practical ways to keep your team’s work and decisions connected.</p>
+    <section className="mt-14"><h2 className="text-2xl font-semibold">Meldora guides</h2><p className="mt-2 text-muted-foreground">Get to know the workspace and its features.</p><ul className="mt-6 grid gap-x-10 md:grid-cols-2">{resources.filter((resource) => resource.type === "guide").map((resource) => <li key={resource.slug} className="border-t border-border py-5"><Link href={resourceUrl(resource)} className="group flex items-start justify-between gap-4"><span><span className="font-semibold group-hover:text-primary">{resource.title}</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">{resource.description}</span></span><ArrowUpRight className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" /></Link></li>)}</ul></section>
+    <section className="mt-14"><h2 className="text-2xl font-semibold">Templates and workflows</h2><ul className="mt-6 grid gap-x-10 md:grid-cols-2"><li className="border-t border-border py-5"><Link href="/guides/architecture-decision-record-template" className="font-semibold hover:text-primary">Architecture decision record template</Link><p className="mt-2 text-sm leading-6 text-muted-foreground">A copyable template and worked example for technical decisions.</p></li><li className="border-t border-border py-5"><Link href="/guides/link-decisions-to-pull-requests" className="font-semibold hover:text-primary">Link decisions to pull requests</Link><p className="mt-2 text-sm leading-6 text-muted-foreground">Connect the reasoning behind a change to its implementation.</p></li></ul></section>
+    <section className="mt-14"><h2 className="text-2xl font-semibold">Articles</h2><p className="mt-2 text-muted-foreground">Ideas for keeping engineering context available to your team.</p><ul className="mt-6 grid gap-x-10 md:grid-cols-2">{resources.filter((resource) => resource.type === "blog").map((resource) => <li key={resource.slug} className="border-t border-border py-5"><Link href={resourceUrl(resource)} className="group flex items-start justify-between gap-4"><span><span className="font-semibold group-hover:text-primary">{resource.title}</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">{resource.description}</span></span><ArrowUpRight className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" /></Link></li>)}</ul></section>
+  </div></PublicLayout>;
+}
