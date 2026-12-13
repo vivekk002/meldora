@@ -32,7 +32,7 @@ export function BrandLogo({
     <>
       <Image
         src={src}
-        alt={markOnly ? "" : "Meldora"}
+        alt="Meldora"
         {...dimensions}
         priority={priority}
         unoptimized
@@ -40,7 +40,7 @@ export function BrandLogo({
       />
       <Image
         src={darkSrc}
-        alt={markOnly ? "" : "Meldora"}
+        alt="Meldora"
         {...dimensions}
         priority={priority}
         unoptimized
