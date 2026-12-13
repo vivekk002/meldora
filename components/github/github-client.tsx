@@ -61,8 +61,8 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get("github");
-    if (status === "failed" || status === "invalid") {
-      setAuthorizationError(status === "invalid" ? "The GitHub authorization session expired or could not be verified. Start again from this page." : "GitHub authorization could not be completed. Check the authorization request on GitHub and try again.");
+    if (status === "failed" || status === "invalid" || status === "account_in_use") {
+      setAuthorizationError(status === "invalid" ? "The GitHub authorization session expired or could not be verified. Start again from this page." : status === "account_in_use" ? "This GitHub account is already connected to another Meldora account. Sign in to that account and disconnect GitHub before connecting it here. If you cannot access that account, contact Meldora support." : "GitHub authorization could not be completed. Check the authorization request on GitHub and try again.");
       window.history.replaceState(null, "", window.location.pathname);
     } else if (status === "connected") {
       setAccountNotice("GitHub account connected. A workspace admin can now add accessible repositories.");

@@ -36,7 +36,8 @@ export async function GET(request: Request) {
     await saveGitHubUserAuthorization(session.user.id, user, tokens, stateHash);
     return redirect("connected");
   } catch (error) {
-    logger.error("GitHub authorization failed", { stage, ...githubAuthorizationFailure(error) });
-    return redirect("failed");
+    const failure = githubAuthorizationFailure(error);
+    logger.error("GitHub authorization failed", { stage, ...failure });
+    return redirect(stage === "save_authorization" && failure.category === "github_account_in_use" ? "account_in_use" : "failed");
   }
 }
