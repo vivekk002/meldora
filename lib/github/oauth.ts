@@ -40,7 +40,14 @@ export async function exchangeGitHubCode(code: string, verifier: string): Promis
   });
   if (!response.ok) throw new Error("GitHub authorization could not be completed");
   const result = await response.json() as OAuthTokenResponse;
-  if (!result.access_token || result.error) throw new Error("GitHub authorization was denied or expired");
+  if (!result.access_token || result.error) {
+    const knownErrors: Record<string, string> = {
+      incorrect_client_credentials: "GitHub rejected the app credentials",
+      bad_verification_code: "GitHub rejected the authorization code",
+      redirect_uri_mismatch: "GitHub rejected the callback URL",
+    };
+    throw new Error(knownErrors[result.error ?? ""] ?? "GitHub authorization was denied or expired");
+  }
   return result as OAuthTokenResponse & { access_token: string };
 }
 
