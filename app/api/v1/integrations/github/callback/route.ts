@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { exchangeGitHubCode, fetchGitHubUser, saveGitHubUserAuthorization } from "@/lib/github/oauth";
+import { githubAuthorizationFailure } from "@/lib/github/oauth-diagnostics";
+import { logger } from "@/lib/logger";
 
 export async function GET(request: Request) {
   const origin = process.env.GITHUB_APP_CALLBACK_URL;
@@ -25,12 +27,16 @@ export async function GET(request: Request) {
   const stateHash = createHash("sha256").update(state).digest("hex");
   const consumed = await prisma.gitHubConnectionAttempt.updateMany({ where: { stateHash, userId: session.user.id, flow: "USER_AUTHORIZATION", consumedAt: null, expiresAt: { gt: new Date() }, workspaceMember: { userId: session.user.id } }, data: { consumedAt: new Date() } });
   if (consumed.count !== 1) return redirect("invalid");
+  let stage = "exchange_code";
   try {
     const tokens = await exchangeGitHubCode(code, verifier);
+    stage = "fetch_user";
     const user = await fetchGitHubUser(tokens.access_token);
+    stage = "save_authorization";
     await saveGitHubUserAuthorization(session.user.id, user, tokens, stateHash);
     return redirect("connected");
-  } catch {
+  } catch (error) {
+    logger.error("GitHub authorization failed", { stage, ...githubAuthorizationFailure(error) });
     return redirect("failed");
   }
 }
