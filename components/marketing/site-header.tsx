@@ -29,6 +29,7 @@ export function SiteHeader() {
               <Link className="rounded-sm px-3 py-2 hover:bg-accent" href="/blog">Blog</Link>
               <Link className="rounded-sm px-3 py-2 hover:bg-accent" href="/explore">Solutions and integrations</Link>
               <Link className="rounded-sm px-3 py-2 hover:bg-accent" href="/resources">All resources</Link>
+              <Link className="rounded-sm px-3 py-2 hover:bg-accent" href="/faq">Frequently asked questions</Link>
               <Link className="rounded-sm px-3 py-2 hover:bg-accent min-[400px]:hidden" href="/login">Sign in</Link>
             </div>
           </details>

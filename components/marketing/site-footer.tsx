@@ -15,6 +15,7 @@ const groups = [
       { href: "/guides", label: "Guides and templates" },
       { href: "/blog", label: "Blog" },
       { href: "/resources", label: "All resources" },
+      { href: "/faq", label: "Frequently asked questions" },
     ],
   },
   {
