@@ -14,6 +14,11 @@ export function githubAuthorizationFailure(error: unknown): { category: string; 
     };
     if (categories[error.message]) return { category: categories[error.message] };
     const code = "code" in error ? error.code : undefined;
+    const meta = "meta" in error && typeof error.meta === "object" && error.meta !== null ? error.meta : null;
+    const target = meta && "target" in meta ? meta.target : undefined;
+    if (code === "P2002" && (Array.isArray(target) && target.length === 1 && target[0] === "githubUserId" || target === "GitHubUserAuthorization_githubUserId_key")) {
+      return { category: "github_account_in_use", code };
+    }
     if (typeof code === "string" && /^P\d{4}$/.test(code)) return { category: "database_error", code };
   }
   return { category: "unknown" };
