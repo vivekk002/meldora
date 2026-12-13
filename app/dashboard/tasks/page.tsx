@@ -1,14 +1,18 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import TasksClient from "@/components/tasks/tasks-client";
 import NoWorkspace from "@/components/dashboard/no-workspace";
 import { getActiveWorkspace } from "@/lib/active-workspace";
-import { hasWorkspaceCapability, workspaceResourceScope } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
+import { canAccessProject } from "@/lib/project-authorization";
+import Link from "next/link";
+import { getWorkLinkContext } from "@/lib/work-link-context";
+import { WorkContextSwitch } from "@/components/dashboard/work-context-switch";
 import { Priority, TaskStatus } from "@prisma/client";
 
 interface TasksPageProps {
-  searchParams: Promise<{ task?: string | string[]; page?: string; priority?: string; status?: string }>;
+  searchParams: Promise<{ task?: string | string[]; page?: string; priority?: string; status?: string; new?: string }>;
 }
 
 export default async function TasksPage({ searchParams }: TasksPageProps) {
@@ -23,21 +27,28 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   const priority = Object.values(Priority).includes(params.priority as Priority) ? params.priority as Priority : "all";
   const status = Object.values(TaskStatus).includes(params.status as TaskStatus) ? params.status as TaskStatus : "all";
 
+  const target = taskParam ? await getWorkLinkContext(session.user.id, "task", taskParam) : null;
+  if (taskParam && !target) notFound();
   const membership = await getActiveWorkspace(session.user.id);
 
   if (!membership) {
     return <NoWorkspace />;
   }
 
+  const project = await getActiveProject(session.user.id, membership.workspaceId);
+  if (taskParam && target && (target.workspaceId !== membership.workspaceId || target.projectId !== project?.id)) return <WorkContextSwitch kind="task" id={taskParam} />;
+  if (!project) return <p className="text-sm text-muted-foreground">Choose an accessible project in <Link href="/dashboard/projects" className="underline">Projects</Link> before working with tasks.</p>;
+  const canWrite = await canAccessProject(session.user.id, membership.workspaceId, project.id, "manage_tasks");
+
   const tasks = await prisma.task.findMany({
-    where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read"), ...(priority !== "all" ? { priority } : {}), ...(status !== "all" ? { status } : {}) },
+    where: { workspaceId: membership.workspaceId, ...projectWorkScope(session.user.id, project.id, "view_work"), ...(priority !== "all" ? { priority } : {}), ...(status !== "all" ? { status } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: page * 50,
     take: 51,
     include: { creator: { select: { name: true } } },
   });
 
-  const selected = taskParam && !tasks.slice(0, 50).some((task) => task.id === taskParam) ? await prisma.task.findFirst({ where: { id: taskParam, workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read") }, include: { creator: { select: { name: true } } } }) : null;
+  const selected = taskParam && !tasks.slice(0, 50).some((task) => task.id === taskParam) ? await prisma.task.findFirst({ where: { id: taskParam, workspaceId: membership.workspaceId, ...projectWorkScope(session.user.id, project.id, "view_work") }, include: { creator: { select: { name: true } } } }) : null;
   const serialized = [...tasks.slice(0, 50), ...(selected ? [selected] : [])].map((t) => ({
     id: t.id,
     title: t.title,
@@ -50,5 +61,5 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
     creator: { name: t.creator.name },
   }));
 
-  return <TasksClient initialTasks={serialized} selectedTaskId={taskParam} canWrite={hasWorkspaceCapability(membership.role, "write")} page={page} hasMore={tasks.length > 50} initialPriority={priority} initialStatus={status} />;
+  return <TasksClient initialTasks={serialized} selectedTaskId={taskParam} canWrite={canWrite} initialCreate={canWrite && params.new === "1"} page={page} hasMore={tasks.length > 50} initialPriority={priority} initialStatus={status} />;
 }

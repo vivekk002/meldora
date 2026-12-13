@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -21,6 +21,12 @@ export default function CreateDocumentDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
+  useEffect(() => {
+    if (!open || !title.trim()) return;
+    const guard = (event: Event) => { if (!window.confirm("Your new document has not been created. Switch anyway?")) event.preventDefault(); };
+    window.addEventListener("meldora:before-context-change", guard);
+    return () => window.removeEventListener("meldora:before-context-change", guard);
+  }, [open, title]);
 
   if (!open) return null;
 
@@ -36,7 +42,6 @@ export default function CreateDocumentDialog({
       });
       if (res.ok) {
         const doc = await res.json();
-        setOpen(false);
         router.push(`/dashboard/documents/${doc.id}`);
       } else setError("Could not create the document. Please try again.");
     } catch {

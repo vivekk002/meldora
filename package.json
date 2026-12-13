@@ -10,16 +10,19 @@
   },
   "scripts": {
     "dev": "node server.cjs --dev",
-    "build": "next build",
+    "build": "node config/run-env.cjs next build",
     "start": "node server.cjs",
     "seo:local": "node server.cjs --seo-audit",
     "lint": "eslint",
     "test:e2e": "playwright test",
     "test:unit": "vitest run",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
-    "db:reset": "prisma migrate reset --force",
-    "db:seed": "prisma db seed"
+    "db:generate": "node config/run-env.cjs prisma generate",
+    "db:validate": "node config/run-env.cjs prisma validate",
+    "db:status": "node config/run-env.cjs prisma migrate status",
+    "db:migrate": "node config/run-env.cjs prisma migrate dev",
+    "db:deploy": "node config/run-env.cjs prisma migrate deploy",
+    "db:reset": "node config/run-env.cjs prisma migrate reset --force",
+    "db:seed": "node config/run-env.cjs prisma db seed"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.9",

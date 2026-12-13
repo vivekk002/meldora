@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { prisma } from "@/lib/prisma";
-import { lockWorkspaceWrite, WorkspaceWriteDenied } from "@/lib/workspace-authorization";
+import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
+import { getActiveProject } from "@/lib/active-project";
+import { lockProjectPermission } from "@/lib/project-authorization";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_BODY_SIZE = MAX_FILE_SIZE + 64 * 1024;
@@ -12,6 +14,8 @@ export async function POST(request: NextRequest) {
   if (!session?.user.id) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   const membership = await getActiveWorkspace(session.user.id);
   if (!membership) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+  const project = await getActiveProject(session.user.id, membership.workspaceId);
+  if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
   const origin = request.headers.get("origin");
   try {
     const parsed = new URL(origin || "");
@@ -41,8 +45,8 @@ export async function POST(request: NextRequest) {
     const fileName = file.name.replace(/[\x00-\x1f\x7f/\\]/g, "_").slice(0, 200) || "document";
     const bytes = Buffer.from(await file.arrayBuffer());
     const document = await prisma.$transaction(async (tx) => {
-      await lockWorkspaceWrite(tx, session.user.id, membership.workspaceId);
-      const record = await tx.document.create({ data: { title: fileName, content: "", authorId: session.user.id, workspaceId: membership.workspaceId } });
+      await lockProjectPermission(tx, session.user.id, membership.workspaceId, project.id, "manage_documents");
+      const record = await tx.document.create({ data: { title: fileName, content: "", authorId: session.user.id, workspaceId: membership.workspaceId, projectId: project.id } });
       await tx.$executeRaw`INSERT INTO "DocumentAttachment" ("documentId", "fileName", "mimeType", "size", "data") VALUES (${record.id}, ${fileName}, ${file.type.slice(0, 255) || "application/octet-stream"}, ${file.size}, ${bytes})`;
       const activity = await tx.activity.create({ data: { type: "DOCUMENT_CREATED", metadata: JSON.stringify({ title: fileName }), userId: session.user.id, workspaceId: membership.workspaceId, documentId: record.id } });
       const members = await tx.workspaceMember.findMany({ where: { workspaceId: membership.workspaceId, userId: { not: session.user.id } }, select: { userId: true } });

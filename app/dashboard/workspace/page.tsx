@@ -1,13 +1,17 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
-import { FileText, CheckSquare, MessageSquare, Users } from "lucide-react";
 import Activity from "@/components/dashboard/activity";
 import TeamMembers from "@/components/dashboard/team-members";
-import QuickActions from "@/components/dashboard/quick-actions";
 import NoWorkspace from "@/components/dashboard/no-workspace";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { authorizedWorkspaceWhere, workspaceResourceScope } from "@/lib/workspace-authorization";
+import { projectPermissionScope } from "@/lib/active-project";
+import { channelScope } from "@/lib/channel-authorization";
+import { getActiveProject } from "@/lib/active-project";
+import { WorkspaceProjects } from "@/components/dashboard/workspace-projects";
+import QuickActions from "@/components/dashboard/quick-actions";
+import { GettingStarted } from "@/components/dashboard/getting-started";
 
 export default async function WorkspacePage() {
   const session = await auth();
@@ -25,86 +29,66 @@ export default async function WorkspacePage() {
   const workspaceId = workspace.id;
   const readableWorkspace = authorizedWorkspaceWhere(session.user.id, "read");
 
-  const [documentsCount, tasksCount, messagesCount, membersCount, activities, members] =
+  const [documentsCount, tasksCount, decisionsCount, messagesCount, membersCount, activities, members, projects, activeProject, pendingInvitation] =
     await Promise.all([
-      prisma.document.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read") } }),
-      prisma.task.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read") } }),
-      prisma.message.count({ where: { channel: { workspaceId, workspace: readableWorkspace } } }),
+      prisma.document.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read"), project: { is: projectPermissionScope(session.user.id, "view_work") } } }),
+      prisma.task.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read"), project: { is: projectPermissionScope(session.user.id, "view_work") } } }),
+      prisma.decision.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read"), project: { is: projectPermissionScope(session.user.id, "view_work") } } }),
+      prisma.message.count({ where: { channel: { workspaceId, ...channelScope(session.user.id, "view_chat") } } }),
       prisma.workspaceMember.count({ where: { workspaceId, workspace: readableWorkspace } }),
       prisma.activity.findMany({
-        where: { workspaceId, workspace: readableWorkspace },
+        where: { workspaceId, workspace: readableWorkspace, OR: [{ task: { is: { project: { is: projectPermissionScope(session.user.id, "view_work") } } } }, { document: { is: { project: { is: projectPermissionScope(session.user.id, "view_work") } } } }] },
         orderBy: { createdAt: "desc" },
         take: 10,
-        include: { user: { select: { name: true, image: true } } },
+        include: { user: { select: { name: true, image: true } }, task: { select: { title: true, project: { select: { name: true } } } }, document: { select: { title: true, project: { select: { name: true } } } } },
       }),
       prisma.workspaceMember.findMany({
         where: { workspaceId, workspace: readableWorkspace },
         include: { user: { select: { name: true, email: true, image: true } } },
         orderBy: { joinedAt: "asc" },
       }),
+      prisma.project.findMany({ where: { workspaceId, ...projectPermissionScope(session.user.id, "view_work") }, select: { id: true, name: true, description: true, isDefault: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] }),
+      getActiveProject(session.user.id, workspaceId),
+      membership.role === "ADMIN" ? prisma.invitation.findFirst({ where: { workspaceId, expiresAt: { gt: new Date() } }, select: { id: true } }) : Promise.resolve(null),
     ]);
 
+  const projectIds = projects.map((project) => project.id);
+  const [taskProjects, documentProjects, decisionProjects] = projectIds.length ? await Promise.all([
+    prisma.project.findMany({ where: { id: { in: projectIds }, workspaceId, ...projectPermissionScope(session.user.id, "manage_tasks") }, select: { id: true } }),
+    prisma.project.findMany({ where: { id: { in: projectIds }, workspaceId, ...projectPermissionScope(session.user.id, "manage_documents") }, select: { id: true } }),
+    prisma.project.findMany({ where: { id: { in: projectIds }, workspaceId, ...projectPermissionScope(session.user.id, "manage_decisions") }, select: { id: true } }),
+  ]) : [[], [], []];
+  const taskProjectIds = new Set(taskProjects.map((project) => project.id));
+  const documentProjectIds = new Set(documentProjects.map((project) => project.id));
+  const quickActionProjects = projects.map((project) => ({ id: project.id, name: project.name, canCreateTask: taskProjectIds.has(project.id), canCreateDocument: documentProjectIds.has(project.id) }));
+
   const stats = [
-    {
-      label: "Documents",
-      value: documentsCount,
-      icon: FileText,
-    },
-    {
-      label: "Tasks",
-      value: tasksCount,
-      icon: CheckSquare,
-    },
-    {
-      label: "Messages",
-      value: messagesCount,
-      icon: MessageSquare,
-    },
-    {
-      label: "Members",
-      value: membersCount,
-      icon: Users,
-    },
+    { label: "Tasks", value: tasksCount },
+    { label: "Documents", value: documentsCount },
+    { label: "Messages", value: messagesCount },
+    { label: "Members", value: membersCount },
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8">
-      <section className="flex flex-col gap-5 border-b border-border pb-6 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0">
-          <p className="mb-2 text-sm text-muted-foreground">Workspace</p>
-          <h1 className="text-3xl font-medium leading-tight sm:text-4xl">
-            {workspace.name}
-          </h1>
-          {workspace.description && (
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-              {workspace.description}
-            </p>
-          )}
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 lg:gap-10">
+      <header className="border-b border-border pb-6">
+        <div className="flex min-w-0 items-start gap-4">
+          <div aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-lg font-semibold text-primary sm:size-14 sm:text-xl">{workspace.name.charAt(0).toUpperCase()}</div>
+          <div className="min-w-0"><p className="text-sm text-muted-foreground">Workspace overview</p><h1 className="mt-1 break-words text-3xl font-semibold leading-tight sm:text-4xl">{workspace.name}</h1>{workspace.description && <p className="mt-2 max-w-2xl break-words text-sm leading-6 text-muted-foreground">{workspace.description}</p>}</div>
         </div>
-        <div className="shrink-0">
-          <QuickActions />
-        </div>
-      </section>
+        <section aria-label="Workspace totals" className="mt-7"><p className="mb-3 text-xs text-muted-foreground">Work and conversations visible to you</p><dl className="grid grid-cols-2 gap-y-4 sm:grid-cols-4">{stats.map((stat, index) => <div key={stat.label} className={`min-w-0 border-l border-border pl-4 first:border-0 first:pl-0 sm:pl-5 ${index % 2 === 0 && index !== 0 ? "border-l-0 pl-0 sm:border-l sm:pl-5" : ""}`}><dt className="text-sm text-muted-foreground">{stat.label}</dt><dd className="mt-1 text-xl font-medium tabular-nums">{stat.value}</dd></div>)}</dl></section>
+      </header>
 
-      <section aria-label="Workspace totals" className="grid grid-cols-2 border-b border-border pb-6 md:grid-cols-4">
-        {stats.map((stat) => (
-          <div key={stat.label} className="flex min-h-24 items-center gap-4 px-4 first:pl-0 last:border-0 md:border-r md:border-border md:px-6">
-            <stat.icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.7} />
-            <div className="min-w-0">
-              <div className="text-2xl font-medium tabular-nums leading-none">{stat.value}</div>
-              <div className="mt-2 text-sm text-muted-foreground">{stat.label}</div>
-            </div>
-          </div>
-        ))}
-      </section>
+      <GettingStarted key={`${session.user.id}:${workspaceId}`} userId={session.user.id} workspaceId={workspaceId} hasProject={projects.length > 0} hasWork={tasksCount + documentsCount + decisionsCount > 0} hasTeam={membersCount > 1} hasInvitation={Boolean(pendingInvitation)} isAdmin={membership.role === "ADMIN"} canCreateTask={taskProjects.length > 0} canCreateDocument={documentProjects.length > 0} canCreateDecision={decisionProjects.length > 0} />
 
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]">
-        <section className="min-w-0">
-          <Activity activities={activities} />
-        </section>
-        <section className="min-w-0">
-          <TeamMembers members={members} />
-        </section>
+      <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] xl:items-start xl:gap-10">
+        <WorkspaceProjects projects={projects} activeProjectId={activeProject?.id} />
+        <QuickActions projects={quickActionProjects} activeProjectId={activeProject?.id} />
+      </div>
+
+      <div className="grid min-w-0 gap-8 border-t border-border pt-7 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] xl:gap-10">
+        <Activity activities={activities} />
+        <TeamMembers members={members} />
       </div>
     </div>
   );

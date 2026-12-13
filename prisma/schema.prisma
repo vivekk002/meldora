@@ -72,6 +72,54 @@ model Workspace {
   githubRepositories WorkspaceGitHubRepository[]
   githubPullRequestLinks GitHubPullRequestLink[]
   githubAuditEvents GitHubAuditEvent[]
+  projects Project[]
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  description String?
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  roles ProjectRole[]
+  members ProjectMember[]
+  tasks Task[]
+  documents Document[]
+  decisions Decision[]
+  channels Channel[]
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId])
+}
+
+model ProjectRole {
+  id          String @id @default(cuid())
+  projectId   String
+  workspaceId String
+  name        String
+  permissions String[] @default([])
+  project     Project @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  members     ProjectMember[]
+
+  @@unique([id, projectId, workspaceId])
+  @@unique([projectId, name])
+}
+
+model ProjectMember {
+  projectId   String
+  workspaceId String
+  userId      String
+  roleId      String
+  project     Project @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  role        ProjectRole @relation(fields: [roleId, projectId, workspaceId], references: [id, projectId, workspaceId], onDelete: Restrict)
+  membership  WorkspaceMember @relation(fields: [userId, workspaceId], references: [userId, workspaceId], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId, workspaceId])
 }
 
 enum DecisionStatus {
@@ -88,6 +136,7 @@ enum DecisionLinkType {
 model Decision {
   id              String              @id @default(cuid())
   workspaceId     String
+  projectId       String?
   title           String              @default("")
   context         String?             @db.Text
   question        String?             @db.Text
@@ -104,6 +153,7 @@ model Decision {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
   workspace       Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project         Project?            @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   creator         User                @relation("DecisionCreator", fields: [creatorId], references: [id], onDelete: Restrict)
   owner           User?               @relation("DecisionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   participants    DecisionParticipant[]
@@ -111,11 +161,13 @@ model Decision {
   revisions       DecisionRevision[]
   githubPullRequestLinks GitHubPullRequestLink[]
   appNotifications AppNotification[]
+  messageLinks MessageWorkLink[]
   replacement     DecisionReplacement? @relation("ReplacedDecision")
   replaces        DecisionReplacement[] @relation("ReplacementDecision")
 
   @@unique([id, workspaceId])
   @@index([workspaceId, status, updatedAt])
+  @@index([projectId, workspaceId])
   @@index([ownerId])
 }
 
@@ -506,6 +558,7 @@ model WorkspaceMember {
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId String
   githubConnectionAttempts GitHubConnectionAttempt[]
+  projectMemberships ProjectMember[]
 
   @@unique([userId, workspaceId])
 }
@@ -522,6 +575,8 @@ model Document {
   authorId    String
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId String
+  projectId   String?
+  project     Project? @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   
   comments    Comment[]
   activities  Activity[]
@@ -532,6 +587,7 @@ model Document {
   messageLinks MessageDocument[]
   @@unique([id, workspaceId])
   @@index([workspaceId])
+  @@index([projectId, workspaceId])
   @@index([authorId])
   @@index([createdAt])
 }
@@ -594,6 +650,8 @@ model Task {
   creatorId   String
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId String
+  projectId   String?
+  project     Project? @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   
   assignees   TaskAssignee[]
   comments    Comment[]
@@ -602,8 +660,10 @@ model Task {
   decisionLinks DecisionLink[]
   githubPullRequestLinks GitHubPullRequestLink[]
   documentLinks DocumentTaskLink[]
+  messageLinks MessageWorkLink[]
   @@unique([id, workspaceId])
   @@index([workspaceId])
+  @@index([projectId, workspaceId])
   @@index([status])
   @@index([creatorId])
   @@index([dueDate])
@@ -639,13 +699,17 @@ model Channel {
   name        String
   description String?
   isPrivate   Boolean  @default(false)
+  isDefault   Boolean  @default(false)
   createdAt   DateTime @default(now())
 
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId String
+  projectId   String?
+  project     Project? @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   
   messages    Message[]
   appNotifications AppNotification[]
+  @@index([projectId, workspaceId])
 }
 
 model Message {
@@ -659,8 +723,21 @@ model Message {
   channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
   channelId String
   documentLink MessageDocument?
+  workLink MessageWorkLink?
   @@index([channelId])
   @@index([createdAt])
+}
+
+model MessageWorkLink {
+  messageId   String @id
+  workspaceId String
+  taskId      String?
+  decisionId  String?
+  message     Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  task        Task? @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  decision    Decision? @relation(fields: [decisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  @@index([workspaceId, taskId])
+  @@index([workspaceId, decisionId])
 }
 
 model Comment {

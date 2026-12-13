@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { format } from "date-fns";
 import { Plus, Copy, Trash2, Check } from "lucide-react";
 import { Button } from "../ui/button";
@@ -29,8 +30,9 @@ interface InvitationItem {
   id: string;
   email: string;
   role: string;
-  token: string;
+  token: string | null;
   expiresAt: string;
+  isExpired: boolean;
 }
 
 export default function TeamClient({
@@ -53,7 +55,7 @@ export default function TeamClient({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("MEMBER");
   const [inviteUrl, setInviteUrl] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copiedPath, setCopiedPath] = useState("");
   const [loading, setLoading] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<InvitationItem | null>(null);
   const [revokeError, setRevokeError] = useState("");
@@ -91,6 +93,9 @@ export default function TeamClient({
   };
 
   const changeRole = async (memberId: string, role: string) => {
+    const member = members.find((item) => item.id === memberId);
+    if (!member || member.role === role) return;
+    if (!window.confirm(`Change ${member.user.name || member.user.email}'s workspace role from ${member.role.toLowerCase()} to ${role.toLowerCase()}? This changes what they can access and do in ${workspaceName}.`)) return;
     setActionError("");
     try {
       const response = await fetch(`/api/v1/workspace/members/${memberId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) });
@@ -100,6 +105,8 @@ export default function TeamClient({
   };
 
   const removeMember = async (memberId: string) => {
+    const member = members.find((item) => item.id === memberId);
+    if (!member || !window.confirm(`Remove ${member.user.name || member.user.email} from ${workspaceName}? They will lose workspace and project access.`)) return;
     setActionError("");
     try {
       const res = await fetch(`/api/v1/workspace/members/${memberId}`, { method: "DELETE" });
@@ -134,12 +141,27 @@ export default function TeamClient({
   const copy = async (path: string) => {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}${path}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopiedPath(path);
+      setTimeout(() => setCopiedPath((current) => current === path ? "" : current), 2000);
+      setActionError("");
     } catch {
-      // ignore clipboard errors
+      setActionError("Could not copy the invitation link. Try again or copy it from the invitation dialog.");
     }
   };
+
+  async function copyActiveInvitation(invitation: InvitationItem) {
+    if (!invitation.token) return;
+    try {
+      const response = await fetch(`/api/v1/workspace/invite/${encodeURIComponent(invitation.token)}`, { cache: "no-store" });
+      if (response.status === 404 || response.status === 410) {
+        setActionError("This invitation is no longer usable. Create a new link if it is still needed.");
+        await reloadInvitations();
+        return;
+      }
+      if (!response.ok) throw new Error();
+      await copy(`/invite/${invitation.token}`);
+    } catch { setActionError("Could not verify the invitation. Check your connection and try again."); }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -224,48 +246,24 @@ export default function TeamClient({
         </CardContent>
       </Card>
 
-      {isAdmin && invitations.length > 0 && (
-        <Card>
+      {isAdmin && (
+        <Card id="workspace-invitations">
           <CardHeader>
-            <CardTitle>Pending Invitations ({invitations.length})</CardTitle>
+            <CardTitle>Workspace invitation links</CardTitle>
+            <p className="text-sm text-muted-foreground">Links created for {workspaceName}. Meldora does not send invitation emails; share each link with its intended recipient.</p>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-col gap-3">
-              {invitations.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="flex flex-wrap items-center gap-3 border-b py-3 last:border-0 sm:flex-nowrap"
-                >
-                  <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-auto">
-                    <span className="text-sm font-medium truncate">
-                      {inv.email}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {inv.role.toLowerCase()} · expires{" "}
-                      {format(new Date(inv.expiresAt), "MMM d, yyyy")}
-                    </span>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => copy(`/invite/${inv.token}`)}
-                  >
-                    {copied ? (
-                      <Check className="h-4 w-4" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                    Copy link
-                  </Button>
-                  <Button variant="ghost" size="icon" aria-label={`Revoke invitation for ${inv.email}`} onClick={() => { setRevokeError(""); setRevokeTarget(inv); }}>
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </div>
-              ))}
-            </div>
+            {invitations.length === 0 ? <p className="text-sm text-muted-foreground">No active or expired invitation links.</p> : <ul className="divide-y divide-border">
+              {invitations.map((inv) => <li key={inv.id} className="flex flex-wrap items-center gap-3 py-4 sm:flex-nowrap">
+                <div className="min-w-0 flex-1 basis-full sm:basis-auto"><p className="break-all text-sm font-medium">{inv.email}</p><p className="mt-1 text-xs text-muted-foreground"><span className="capitalize">{inv.role.toLowerCase()}</span> - {inv.isExpired ? "Expired on" : "Active - expires"} {new Date(inv.expiresAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })} UTC</p>{inv.isExpired && <p className="mt-1 text-xs text-muted-foreground">Create a new invitation if the person still needs access.</p>}</div>
+                {!inv.isExpired && inv.token && <><Button variant="outline" size="sm" aria-label={`Copy invitation link for ${inv.email}`} onClick={() => void copyActiveInvitation(inv)}>{copiedPath === `/invite/${inv.token}` ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copiedPath === `/invite/${inv.token}` ? "Copied" : "Copy link"}</Button><Button variant="ghost" size="icon" aria-label={`Revoke invitation for ${inv.email}`} onClick={() => { setRevokeError(""); setRevokeTarget(inv); }}><Trash2 className="h-4 w-4 text-destructive" /></Button></>}
+              </li>)}
+            </ul>}
+            <p className="mt-4 text-xs leading-5 text-muted-foreground">Accepted and revoked invitations are removed from this list. Showing up to 100 recent links.</p>
           </CardContent>
         </Card>
       )}
+      <p className="text-sm text-muted-foreground">Looking for invitations addressed to you? <Link href="/dashboard/invitations" className="text-primary underline underline-offset-4">View your invitations</Link>.</p>
 
       <Dialog open={!!revokeTarget} onOpenChange={(open) => { if (!open && !revoking) setRevokeTarget(null); }}>
         <DialogContent>
@@ -287,7 +285,7 @@ export default function TeamClient({
             <DialogTitle className="text-xl font-semibold mb-1">
               Invite Member
             </DialogTitle>
-            <DialogDescription className="mb-4 text-sm text-muted-foreground">Invite someone to join this workspace.</DialogDescription>
+            <DialogDescription className="mb-4 text-sm text-muted-foreground">Create a link for someone to join this workspace. Share it with them; Meldora does not send an email.</DialogDescription>
             {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
             {inviteUrl ? (
               <div className="flex flex-col gap-3">
@@ -300,7 +298,7 @@ export default function TeamClient({
                     value={`${window.location.origin}${inviteUrl}`}
                   />
                   <Button onClick={() => copy(inviteUrl)} aria-label="Copy invitation link">
-                    {copied ? (
+                    {copiedPath === inviteUrl ? (
                       <Check className="h-4 w-4" />
                     ) : (
                       <Copy className="h-4 w-4" />

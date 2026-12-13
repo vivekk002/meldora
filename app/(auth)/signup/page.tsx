@@ -35,6 +35,7 @@ import axios from "axios";
 import { Eye, EyeOff } from "lucide-react";
 import { registerSchema, type RegisterInput } from "@/lib/validation";
 import { SocialAuth } from "@/components/social-auth";
+import { safeSharedWorkPath, WORK_RETURN_STORAGE_KEY } from "@/lib/safe-work-return";
 
 type FormValues = RegisterInput;
 
@@ -100,7 +101,9 @@ export default function RegisterPage() {
     if (response.status < 200 || response.status >= 300) {
       throw new Error("Your account was created, but workspace setup failed. Please try again.");
     }
-    router.replace("/dashboard");
+    let destination: string | null = null;
+    try { destination = safeSharedWorkPath(sessionStorage.getItem(WORK_RETURN_STORAGE_KEY)); sessionStorage.removeItem(WORK_RETURN_STORAGE_KEY); } catch { /* Fall back to the workspace directory. */ }
+    router.replace(destination || "/dashboard");
     router.refresh();
   }
 

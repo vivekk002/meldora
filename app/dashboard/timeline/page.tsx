@@ -5,6 +5,7 @@ import { getActiveWorkspace } from "@/lib/active-workspace";
 import { accessibleRepository } from "@/lib/github/access";
 import { prisma } from "@/lib/prisma";
 import { authorizedWorkspaceWhere } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
 import NoWorkspace from "@/components/dashboard/no-workspace";
 
 type Entry = { id: string; at: Date; actor: string; action: string; source: string; href: string; related?: { title: string; href: string } };
@@ -24,26 +25,29 @@ export default async function TimelinePage() {
   const membership = await getActiveWorkspace(session.user.id);
   if (!membership) return <NoWorkspace />;
   const workspaceId = membership.workspaceId;
+  const project = await getActiveProject(session.user.id, workspaceId);
+  if (!project) return <p className="text-sm text-muted-foreground">No accessible project is selected.</p>;
+  const projectScope = projectWorkScope(session.user.id, project.id, "view_work");
   const workspace = authorizedWorkspaceWhere(session.user.id, "read");
 
   const [activities, revisions, links, pullLinks] = await Promise.all([
     prisma.activity.findMany({
-      where: { workspaceId, workspace, OR: [{ type: "TASK_CREATED", task: { isNot: null } }, { type: "DOCUMENT_CREATED", document: { isNot: null } }] },
+      where: { workspaceId, workspace, OR: [{ type: "TASK_CREATED", task: { is: projectScope } }, { type: "DOCUMENT_CREATED", document: { is: projectScope } }] },
       select: { id: true, type: true, createdAt: true, user: { select: { name: true } }, task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
     prisma.decisionRevision.findMany({
-      where: { decision: { workspaceId, workspace } },
+      where: { decision: { workspaceId, workspace, ...projectScope } },
       select: { id: true, action: true, createdAt: true, actor: { select: { name: true } }, decision: { select: { id: true, title: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
     prisma.decisionLink.findMany({
-      where: { workspaceId, decision: { workspaceId, workspace } },
+      where: { workspaceId, decision: { workspaceId, workspace, ...projectScope }, OR: [{ task: { is: projectScope } }, { document: { is: projectScope } }] },
       select: { id: true, createdAt: true, createdBy: { select: { name: true } }, decision: { select: { id: true, title: true } }, task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
     prisma.gitHubPullRequestLink.findMany({
-      where: { workspaceId, workspace, pullRequest: { repositoryMapping: { status: "ACTIVE", connection: { status: "CONNECTED", installation: { suspendedAt: null } } } } },
+      where: { workspaceId, workspace, OR: [{ task: { is: projectScope } }, { decision: { is: projectScope } }], pullRequest: { repositoryMapping: { status: "ACTIVE", connection: { status: "CONNECTED", installation: { suspendedAt: null } } } } },
       select: { id: true, createdAt: true, createdBy: { select: { name: true } }, decision: { select: { id: true, title: true } }, task: { select: { id: true, title: true } }, pullRequest: { select: { title: true, number: true, htmlUrl: true, repositoryMapping: { select: { repository: { select: { githubRepositoryId: true } } } } } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
@@ -79,11 +83,11 @@ export default async function TimelinePage() {
 
   return <div className="mx-auto w-full max-w-5xl">
     <header className="border-b pb-6">
-      <p className="text-sm text-muted-foreground">{membership.workspace.name}</p>
+      <p className="text-sm text-muted-foreground">{membership.workspace.name} / {project.name}</p>
       <h1 className="mt-1 text-3xl font-semibold">Context timeline</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Follow decisions, linked work and pull requests across your workspace.</p>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Follow decisions, linked work and pull requests in this project.</p>
     </header>
-    <section aria-label="Recent workspace context" className="mt-8">
+    <section aria-label="Recent project context" className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-lg font-medium">Recent activity</h2><p className="text-xs text-muted-foreground">Showing up to 50 recent recorded events</p></div>
       <p className="mt-2 text-sm text-muted-foreground">Titles reflect the current source. Removed links and deleted work are not shown. GitHub activity requires your current repository access.</p>
       {visible.length === 0 ? <div className="mt-6 rounded-lg border border-dashed p-8"><h3 className="font-medium">No recorded activity yet</h3><p className="mt-2 text-sm text-muted-foreground">Create a task, document or decision to start building context.</p></div> : <ol className="mt-5 border-l border-border pl-5 sm:ml-2 sm:pl-7">

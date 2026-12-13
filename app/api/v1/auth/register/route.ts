@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { provisionUserSchema } from "@/lib/validation";
 import { auth } from "@/lib/auth";
+import { createDefaultProject } from "@/lib/default-project";
 
 export async function POST(req: NextRequest) {
   let body: unknown;
@@ -77,6 +78,7 @@ export async function POST(req: NextRequest) {
           },
           select: { id: true, name: true },
         });
+        await createDefaultProject(tx, workspace.id, user.id);
       }
       return { user, workspace };
     });
