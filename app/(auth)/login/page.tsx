@@ -1,7 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { safeSharedWorkPath, WORK_RETURN_STORAGE_KEY } from "@/lib/safe-work-return";
 import { useForm } from "react-hook-form";
 import { z } from "zod"; // ← Changed: { z } instead of z
 import { useSignIn } from "@clerk/nextjs";
@@ -44,6 +45,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
   const { signIn } = useSignIn();
+  useEffect(() => {
+    const value = safeSharedWorkPath(new URLSearchParams(window.location.search).get("return_to"));
+    try { if (value) sessionStorage.setItem(WORK_RETURN_STORAGE_KEY, value); else sessionStorage.removeItem(WORK_RETURN_STORAGE_KEY); } catch { /* Sign-in remains available when storage is blocked. */ }
+  }, []);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),

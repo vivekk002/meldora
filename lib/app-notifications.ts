@@ -11,7 +11,10 @@ export async function notifyWorkspace(tx: Prisma.TransactionClient, event: Event
     if (!event.channelId) throw new Error("Chat notification requires a channel");
     await tx.$executeRaw`INSERT INTO "AppNotification" ("id", "workspaceId", "recipientId", "actorId", "type", "channelId")
       SELECT md5(random()::text || clock_timestamp()::text || m."userId"), ${workspaceId}, m."userId", ${actorId}, ${type}, ${event.channelId}
-      FROM "WorkspaceMember" m WHERE m."workspaceId" = ${workspaceId} AND m."userId" <> ${actorId} ORDER BY m."userId"
+      FROM "WorkspaceMember" m JOIN "Channel" c ON c."id" = ${event.channelId} AND c."workspaceId" = m."workspaceId"
+      LEFT JOIN "ProjectMember" pm ON pm."projectId" = c."projectId" AND pm."workspaceId" = c."workspaceId" AND pm."userId" = m."userId"
+      LEFT JOIN "ProjectRole" pr ON pr."id" = pm."roleId" AND pr."projectId" = pm."projectId" AND pr."workspaceId" = pm."workspaceId"
+      WHERE m."workspaceId" = ${workspaceId} AND m."userId" <> ${actorId} AND (c."projectId" IS NULL OR m."role" = 'ADMIN' OR 'view_chat' = ANY(pr."permissions")) ORDER BY m."userId"
       ON CONFLICT ("recipientId", "channelId") WHERE "type" = 'CHAT_MESSAGE' AND "readAt" IS NULL
       DO UPDATE SET "actorId" = EXCLUDED."actorId", "messageCount" = "AppNotification"."messageCount" + 1, "updatedAt" = CURRENT_TIMESTAMP`;
     return;

@@ -5,8 +5,10 @@ import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { ReactNode } from "react";
 import { Search, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Notifications } from "@/components/dashboard/notifications";
+import { ContextGuard } from "@/components/dashboard/context-guard";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -18,21 +20,37 @@ interface DashboardShellProps {
   role?: string;
   activeWorkspaceId?: string;
   workspaces: { id: string; name: string }[];
+  activeProjectId?: string;
+  projects: { id: string; name: string }[];
+  chatProject: { id: string; name: string } | null;
+  chatProjects: { id: string; name: string }[];
 }
 
-export function DashboardShell({ children, username, role, activeWorkspaceId, workspaces }: DashboardShellProps) {
+export function DashboardShell({ children, username, role, activeWorkspaceId, workspaces, activeProjectId, projects, chatProject, chatProjects }: DashboardShellProps) {
   const { user } = useUser();
   const { signOut } = useClerk();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const isProjectChat = pathname === "/dashboard/chat" && search?.get("scope") === "project";
+  const requestedChatProject = search?.get("project");
+  const displayedChatProject = requestedChatProject ? chatProjects.find((item) => item.id === requestedChatProject) : chatProject;
+  const contextProjectId = isProjectChat ? displayedChatProject?.id : activeProjectId;
+  const projectContext = Boolean(contextProjectId && (["/dashboard/project", "/dashboard/tasks", "/dashboard/documents", "/dashboard/decisions", "/dashboard/timeline"].some((path) => pathname === path || pathname?.startsWith(`${path}/`)) || (pathname === "/dashboard/projects" && search?.get("project") === activeProjectId) || (pathname === "/dashboard/chat" && search?.get("scope") === "project")));
+  const workspaceName = workspaces.find((item) => item.id === activeWorkspaceId)?.name;
+  const projectName = isProjectChat ? displayedChatProject?.name : projects.find((item) => item.id === activeProjectId)?.name;
+  const canViewProjectWork = projects.some((item) => item.id === contextProjectId);
   const displayName = user?.fullName || username || user?.primaryEmailAddress?.emailAddress || "Account";
   return (
     <SidebarProvider>
+      <ContextGuard workspaceId={activeWorkspaceId} projectId={contextProjectId} permission={isProjectChat ? "view_chat" : "view_work"} />
       <div className="flex min-h-svh w-full min-w-0">
-        <AppSidebar activeWorkspaceId={activeWorkspaceId} workspaces={workspaces} />
+        <AppSidebar activeWorkspaceId={activeWorkspaceId} workspaces={workspaces} activeProjectId={activeProjectId} projects={projects} chatProject={displayedChatProject ?? null} />
 
         <div className="flex min-w-0 flex-1 flex-col">
           <a href="#dashboard-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:p-3 focus:ring-2 focus:ring-ring">Skip to content</a>
           <header className="sticky top-0 z-10 flex h-14 items-center gap-1 border-b bg-background px-3 sm:h-16 sm:gap-4 sm:px-6">
             <SidebarTrigger className="size-10 shrink-0" />
+            {workspaceName && <nav aria-label="Current location" className="hidden min-w-0 shrink items-center gap-2 text-sm text-muted-foreground lg:flex"><Link href="/dashboard/workspace" className="max-w-32 truncate hover:text-foreground">{workspaceName}</Link>{projectContext && projectName && <><span aria-hidden="true">/</span>{canViewProjectWork ? <Link href="/dashboard/project" className="max-w-36 truncate font-medium text-foreground hover:text-primary">{projectName}</Link> : <span className="max-w-36 truncate font-medium text-foreground">{projectName}</span>}</>}</nav>}
 
             <div className="flex min-w-0 flex-1 items-center justify-between gap-1 sm:gap-6">
               <form

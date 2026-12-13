@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   try {
     const tokens = await exchangeGitHubCode(code, verifier);
     const user = await fetchGitHubUser(tokens.access_token);
-    await saveGitHubUserAuthorization(session.user.id, user, tokens);
+    await saveGitHubUserAuthorization(session.user.id, user, tokens, stateHash);
     return redirect("connected");
   } catch {
     return redirect("failed");

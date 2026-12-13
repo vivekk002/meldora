@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -47,6 +47,13 @@ export default function TaskDialogue({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!editing || (title === task.title && description === (task.description ?? "") && priority === task.priority && status === task.status && (date?.toISOString() ?? null) === (task.dueDate ? new Date(task.dueDate).toISOString() : null))) return;
+    const guard = (event: Event) => { if (!window.confirm("Your task changes are not saved. Switch anyway?")) event.preventDefault(); };
+    window.addEventListener("meldora:before-context-change", guard);
+    return () => window.removeEventListener("meldora:before-context-change", guard);
+  }, [editing, title, description, priority, status, date, task]);
+
   if (!open) return null;
 
   const close = () => {
@@ -55,6 +62,7 @@ export default function TaskDialogue({
   };
 
   const handleDelete = async () => {
+    if (!window.confirm(`Delete “${task.title}”? This permanently deletes the task and its links.`)) return;
     setError("");
     setLoading(true);
     try {

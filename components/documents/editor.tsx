@@ -105,9 +105,13 @@ export default function DocumentEditor({
       if (!link || link.target === "_blank" || link.hasAttribute("download") || link.origin !== window.location.origin || link.href === window.location.href) return;
       if ((latest.current.version !== savedVersion.current || inFlight.current) && !window.confirm("Your changes are not saved yet. Leave this page?")) { event.preventDefault(); event.stopPropagation(); }
     };
+    const beforeContextChange = (event: Event) => {
+      if ((latest.current.version !== savedVersion.current || inFlight.current) && !window.confirm("Your document changes are not saved yet. Switch anyway?")) event.preventDefault();
+    };
+    window.addEventListener("meldora:before-context-change", beforeContextChange);
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", beforeNavigation, true);
-    return () => { mounted.current = false; window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("click", beforeNavigation, true); if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); };
+    return () => { mounted.current = false; window.removeEventListener("beforeunload", beforeUnload); window.removeEventListener("meldora:before-context-change", beforeContextChange); document.removeEventListener("click", beforeNavigation, true); if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); };
   }, []);
 
   if (!editor) {

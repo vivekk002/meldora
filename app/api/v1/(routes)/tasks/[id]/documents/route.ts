@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { prisma } from "@/lib/prisma";
-import { lockWorkspaceWrite, WorkspaceWriteDenied } from "@/lib/workspace-authorization";
+import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
+import { lockProjectPermission } from "@/lib/project-authorization";
 import { notifyWorkspace } from "@/lib/app-notifications";
 
 type Params = { params: Promise<{ id: string }> };
@@ -12,11 +14,13 @@ export async function GET(_request: Request, { params }: Params) {
   if (!session?.user.id) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   const membership = await getActiveWorkspace(session.user.id);
   if (!membership) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  const project = await getActiveProject(session.user.id, membership.workspaceId);
+  if (!project) return NextResponse.json({ error: "Task not found" }, { status: 404 });
   const { id } = await params;
-  const task = await prisma.task.findFirst({ where: { id, workspaceId: membership.workspaceId, workspace: { members: { some: { userId: session.user.id } } } }, select: { id: true } });
+  const task = await prisma.task.findFirst({ where: { id, workspaceId: membership.workspaceId, ...projectWorkScope(session.user.id, project.id, "view_work") }, select: { id: true } });
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
-  const links = await prisma.$queryRaw<{ id: string; title: string }[]>`SELECT d."id", d."title" FROM "DocumentTaskLink" l JOIN "Document" d ON d."id" = l."documentId" AND d."workspaceId" = l."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = l."workspaceId" WHERE l."taskId" = ${id} AND l."workspaceId" = ${membership.workspaceId} AND m."userId" = ${session.user.id} ORDER BY l."createdAt" DESC, d."id" ASC`;
-  return NextResponse.json(links);
+  const links = await prisma.documentTaskLink.findMany({ where: { taskId: id, workspaceId: membership.workspaceId, document: { is: { workspaceId: membership.workspaceId, ...projectWorkScope(session.user.id, project.id, "view_work") } } }, select: { document: { select: { id: true, title: true } } }, orderBy: [{ createdAt: "desc" }, { documentId: "asc" }] });
+  return NextResponse.json(links.map((link) => link.document));
 }
 
 async function change(request: Request, { params }: Params, remove: boolean) {
@@ -24,15 +28,17 @@ async function change(request: Request, { params }: Params, remove: boolean) {
   if (!session?.user.id) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   const membership = await getActiveWorkspace(session.user.id);
   if (!membership) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+  const project = await getActiveProject(session.user.id, membership.workspaceId);
+  if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
   const { id } = await params;
   const body = await request.json().catch(() => null);
   if (typeof body?.documentId !== "string" || !body.documentId || body.documentId.length > 128) return NextResponse.json({ error: "Invalid document" }, { status: 400 });
   try {
     const ok = await prisma.$transaction(async (tx) => {
-      await lockWorkspaceWrite(tx, session.user.id, membership.workspaceId);
+      await lockProjectPermission(tx, session.user.id, membership.workspaceId, project.id, "manage_tasks");
       const [task, document] = await Promise.all([
-        tx.task.findFirst({ where: { id, workspaceId: membership.workspaceId }, select: { id: true, creatorId: true } }),
-        tx.document.findFirst({ where: { id: body.documentId, workspaceId: membership.workspaceId }, select: { id: true, authorId: true } }),
+        tx.task.findFirst({ where: { id, workspaceId: membership.workspaceId, projectId: project.id }, select: { id: true, creatorId: true } }),
+        tx.document.findFirst({ where: { id: body.documentId, workspaceId: membership.workspaceId, projectId: project.id }, select: { id: true, authorId: true } }),
       ]);
       if (!task || !document) return false;
       if (remove) await tx.$executeRaw`DELETE FROM "DocumentTaskLink" WHERE "taskId" = ${id} AND "documentId" = ${body.documentId} AND "workspaceId" = ${membership.workspaceId}`;

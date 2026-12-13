@@ -27,8 +27,12 @@ export default function TaskCard({
 }) {
   return (
     <Card
+      role="button"
+      tabIndex={0}
+      aria-label={`Open task: ${task.title}`}
       onClick={onClick}
-      className="border rounded-lg p-4 shadow-sm hover:shadow-lg transition-shadow cursor-pointer"
+      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } }}
+      className="border rounded-lg p-4 shadow-sm hover:shadow-lg transition-shadow cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <CardHeader>
         <CardTitle>{task.title}</CardTitle>

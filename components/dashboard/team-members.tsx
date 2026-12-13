@@ -1,67 +1,20 @@
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
-import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
+import Link from "next/link";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 
 interface TeamMemberItem {
   id: string;
   role: string;
-  user: {
-    name: string | null;
-    email: string;
-    image: string | null;
-  };
+  user: { name: string | null; email: string; image: string | null };
 }
 
-function getInitials(name: string | null, email: string) {
-  if (name) {
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
-  }
-  return email.slice(0, 2).toUpperCase();
+function initials(name: string | null, email: string) {
+  return name?.split(" ").filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || email.slice(0, 2).toUpperCase();
 }
 
-export default function TeamMembers({
-  members,
-}: {
-  members: TeamMemberItem[];
-}) {
-  return (
-    <Card className="gap-0 rounded-none border-0 border-t border-border bg-transparent py-0 shadow-none xl:border-t-0 xl:border-l xl:pl-6">
-      <CardHeader className="border-b border-border px-0 pb-4">
-        <CardTitle className="text-lg font-medium">Team members</CardTitle>
-      </CardHeader>
-      <CardContent className="px-0 pt-5">
-        {members.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No members yet</p>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {members.map((member) => (
-              <div key={member.id} className="flex items-center gap-2">
-                <Avatar className="size-8">
-                  <AvatarImage src={member.user.image ?? undefined} />
-                  <AvatarFallback>
-                    {getInitials(member.user.name, member.user.email)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex flex-col flex-1 min-w-0">
-                  <span className="text-sm font-medium truncate">
-                    {member.user.name ?? member.user.email}
-                  </span>
-                  <span className="text-xs text-muted-foreground truncate">
-                    {member.user.email}
-                  </span>
-                </div>
-                <span className="text-xs text-muted-foreground capitalize">
-                  {member.role.toLowerCase()}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+export default function TeamMembers({ members }: { members: TeamMemberItem[] }) {
+  return <section aria-labelledby="workspace-team-heading" className="min-w-0">
+    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-4"><div><h2 id="workspace-team-heading" className="text-lg font-semibold">Team</h2><p className="mt-1 text-sm text-muted-foreground">People in this workspace.</p></div><Link href="/dashboard/team" className="inline-flex min-h-10 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">View team</Link></div>
+    {members.length === 0 ? <p className="py-5 text-sm text-muted-foreground">No members yet.</p> : <ul className="divide-y divide-border">{members.slice(0, 5).map((member) => <li key={member.id} className="flex items-center gap-3 py-3"><Avatar className="size-9 shrink-0"><AvatarImage src={member.user.image ?? undefined} alt="" /><AvatarFallback>{initials(member.user.name, member.user.email)}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{member.user.name || member.user.email}</p>{member.user.name && <p className="break-all text-xs text-muted-foreground">{member.user.email}</p>}</div><span className="shrink-0 text-xs capitalize text-muted-foreground">{member.role.toLowerCase()}</span></li>)}</ul>}
+    {members.length > 5 && <p className="pt-3 text-sm text-muted-foreground">{members.length - 5} more {members.length - 5 === 1 ? "member" : "members"} in this workspace.</p>}
+  </section>;
 }

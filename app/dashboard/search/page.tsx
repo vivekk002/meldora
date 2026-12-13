@@ -5,6 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { workspaceResourceScope } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
 
 interface SearchPageProps {
   searchParams: Promise<{ q?: string | string[] }>;
@@ -31,11 +32,14 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     hasWorkspace = Boolean(membership);
 
     if (membership) {
+      const project = await getActiveProject(session.user.id, membership.workspaceId);
+      if (project) {
       [documents, tasks] = await Promise.all([
         prisma.document.findMany({
           where: {
             workspaceId: membership.workspaceId,
             ...workspaceResourceScope(session.user.id, "read"),
+            ...projectWorkScope(session.user.id, project.id, "view_work"),
             title: { contains: query, mode: "insensitive" },
           },
           select: { id: true, title: true },
@@ -46,6 +50,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           where: {
             workspaceId: membership.workspaceId,
             ...workspaceResourceScope(session.user.id, "read"),
+            ...projectWorkScope(session.user.id, project.id, "view_work"),
             title: { contains: query, mode: "insensitive" },
           },
           select: { id: true, title: true },
@@ -53,6 +58,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           take: 5,
         }),
       ]);
+      }
     }
   }
 
@@ -148,7 +154,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       {!query && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Search className="size-4" aria-hidden="true" />
-          <span>Search is limited to your current workspace.</span>
+          <span>Search is limited to your selected project.</span>
         </div>
       )}
     </div>

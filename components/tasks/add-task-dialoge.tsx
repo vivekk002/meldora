@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
 import {
@@ -32,6 +32,13 @@ export default function AddTaskDialogue({
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open || !(title.trim() || description.trim() || date || priority !== "MEDIUM" || status !== "TODO")) return;
+    const guard = (event: Event) => { if (!window.confirm("Your new task is not saved. Switch anyway?")) event.preventDefault(); };
+    window.addEventListener("meldora:before-context-change", guard);
+    return () => window.removeEventListener("meldora:before-context-change", guard);
+  }, [open, title, description, date, priority, status]);
 
   if (!open) return null;
 

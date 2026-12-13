@@ -32,10 +32,10 @@ export default async function TeamPage() {
       ? prisma.invitation.findMany({
           where: {
             workspaceId: membership.workspaceId,
-            expiresAt: { gt: new Date() },
             workspace: { members: { some: { userId: session.user.id, role: "ADMIN" } } },
           },
           orderBy: { createdAt: "desc" },
+          take: 100,
         })
       : Promise.resolve([]),
   ]);
@@ -52,12 +52,14 @@ export default async function TeamPage() {
     },
   }));
 
+  const now = new Date().getTime();
   const serializedInvitations = invitations.map((inv) => ({
     id: inv.id,
     email: inv.email,
     role: inv.role,
-    token: inv.token,
+    token: inv.expiresAt.getTime() > now ? inv.token : null,
     expiresAt: inv.expiresAt.toISOString(),
+    isExpired: inv.expiresAt.getTime() <= now,
   }));
 
   return (

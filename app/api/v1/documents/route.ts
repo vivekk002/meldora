@@ -1,7 +1,9 @@
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/active-workspace";
-import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
+import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
+import { lockProjectPermission } from "@/lib/project-authorization";
 import { prisma } from "@/lib/prisma";
 import { ActivityType } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -19,11 +21,13 @@ export const GET = async (req: NextRequest) => {
     if (!membership) {
       return NextResponse.json([], { status: 200 });
     }
+    const project = await getActiveProject(session.user.id, membership.workspaceId);
+    if (!project) return NextResponse.json([], { status: 200 });
 
     const pageText = req.nextUrl.searchParams.get("page") ?? "0";
     if (!/^\d{1,4}$/.test(pageText) || Number(pageText) > 1000) return NextResponse.json({ error: "Invalid page" }, { status: 400 });
     const documents = await prisma.document.findMany({
-      where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read") },
+      where: { workspaceId: membership.workspaceId, ...projectWorkScope(session.user.id, project.id, "view_work") },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
       skip: Number(pageText) * 50,
       take: 51,
@@ -53,15 +57,18 @@ export const POST = async (req: NextRequest) => {
 
     const membership = await getActiveWorkspace(session.user.id);
     if (!membership || membership.workspaceId !== workspaceId) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+    const project = await getActiveProject(session.user.id, membership.workspaceId);
+    if (!project) return NextResponse.json({ error: "Select an accessible project first" }, { status: 404 });
 
     const document = await prisma.$transaction(async (tx) => {
-    await lockWorkspaceWrite(tx, session.user.id, membership.workspaceId);
+    await lockProjectPermission(tx, session.user.id, membership.workspaceId, project.id, "manage_documents");
     const document = await tx.document.create({
       data: {
         title,
         content: "",
         authorId: session.user.id,
         workspaceId,
+        projectId: project.id,
       },
     });
 

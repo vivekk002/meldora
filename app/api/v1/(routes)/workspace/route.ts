@@ -4,6 +4,7 @@ import { getActiveWorkspace, ACTIVE_WORKSPACE_COOKIE } from "@/lib/active-worksp
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { authorizedWorkspaceWhere } from "@/lib/workspace-authorization";
+import { createDefaultProject } from "@/lib/default-project";
 
 export const GET = async () => {
   try {
@@ -53,18 +54,19 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { name } = await req.json();
-
-    if (!name) {
-      return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    const body = await req.json().catch(() => null);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    if (!name || name.length > 80) {
+      return NextResponse.json({ error: "Workspace name must contain 1 to 80 characters" }, { status: 400 });
     }
 
-    const workspace = await prisma.workspace.create({
-      data: {
-        name,
-        members: { create: [{ userId: session.user.id, role: "ADMIN" }] },
-      },
-      select: { id: true, name: true },
+    const workspace = await prisma.$transaction(async (tx) => {
+      const created = await tx.workspace.create({
+        data: { name, members: { create: [{ userId: session.user.id, role: "ADMIN" }] } },
+        select: { id: true, name: true },
+      });
+      await createDefaultProject(tx, created.id, session.user.id);
+      return created;
     });
 
     const response = NextResponse.json(workspace, { status: 201 });

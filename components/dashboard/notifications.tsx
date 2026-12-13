@@ -1,12 +1,14 @@
 "use client";
 
+import { announceContextChange } from "@/lib/context-change";
+
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-type Notification = { id: string; readAt: string | null; actor: string; workspaceId: string | null; workspace: string; type: string; title: string; href: string; source?: "app"; messageCount?: number };
+type Notification = { id: string; readAt: string | null; actor: string; workspaceId: string | null; projectId?: string | null; workspace: string; type: string; title: string; href: string; source?: "app"; messageCount?: number };
 
 function description(item: Notification) {
   switch (item.type) {
@@ -49,10 +51,17 @@ export function Notifications() {
     return () => { window.clearInterval(timer); window.removeEventListener("notifications:refresh", listener); };
   }, [refresh]);
   async function open(item: Notification) {
+    if (!window.dispatchEvent(new Event("meldora:before-context-change", { cancelable: true }))) return;
     try {
       if (item.type === "INVITATION") { router.push(item.href); return; }
       const switchResponse = await fetch("/api/v1/workspace/active", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId: item.workspaceId }) });
       if (!switchResponse.ok) throw new Error();
+      announceContextChange();
+      if (item.projectId) {
+        const projectResponse = await fetch("/api/v1/projects/active", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: item.projectId, permission: item.type === "CHAT_MESSAGE" ? "view_chat" : "view_work" }) });
+        if (!projectResponse.ok) throw new Error();
+        announceContextChange();
+      }
       if (item.type !== "CHAT_MESSAGE") {
         const response = await fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id, source: item.source }) });
         if (!response.ok) throw new Error();
@@ -70,7 +79,7 @@ export function Notifications() {
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
       <DropdownMenuLabel>Notifications</DropdownMenuLabel><DropdownMenuSeparator />
-      {error && <p role="alert" className="px-2 py-3 text-sm text-destructive">Could not load notifications. Try again.</p>}
+      {error && <p role="alert" className="px-2 py-3 text-sm text-destructive">Could not load notifications or open this item. It may no longer be available; refresh and try again.</p>}
       {!error && !loaded && <p className="px-2 py-3 text-sm text-muted-foreground">Loading...</p>}
       {!error && loaded && items.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
       {items.map((item) => <DropdownMenuItem key={item.id} onSelect={() => void open(item)} className="block whitespace-normal py-2">

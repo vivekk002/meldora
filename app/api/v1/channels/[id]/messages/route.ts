@@ -1,11 +1,13 @@
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
+import { lockWorkspaceWrite, WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { notifyWorkspace } from "@/lib/app-notifications";
 import { Prisma } from "@prisma/client";
+import { channelScope } from "@/lib/channel-authorization";
+import { lockProjectPermission } from "@/lib/project-authorization";
 import { publishChatChange } from "@/lib/realtime-events";
 
 type Params = { params: Promise<{ id: string }> };
@@ -23,20 +25,20 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (!active) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
 
     const channel = await prisma.channel.findFirst({
-      where: { id, workspaceId: active.workspaceId, isPrivate: false, ...workspaceResourceScope(session.user.id, "read") },
+      where: { id, workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") },
       select: { id: true },
     });
     if (!channel) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
 
     const before = req.nextUrl.searchParams.get("before");
     if (before) {
-      const cursor = await prisma.message.findFirst({ where: { id: before, channelId: id, channel: { workspaceId: active.workspaceId, isPrivate: false, ...workspaceResourceScope(session.user.id, "read") } }, select: { id: true } });
+      const cursor = await prisma.message.findFirst({ where: { id: before, channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } }, select: { id: true } });
       if (!cursor) return NextResponse.json({ error: "Message cursor not found" }, { status: 400 });
     }
     const [{ readThrough }] = await prisma.$queryRaw<{ readThrough: Date }[]>`SELECT clock_timestamp() AS "readThrough"`;
     const unread = await prisma.$queryRaw<{ createdAt: Date }[]>`SELECT "createdAt" FROM "AppNotification" WHERE "recipientId" = ${session.user.id} AND "workspaceId" = ${active.workspaceId} AND "channelId" = ${id} AND "type" = 'CHAT_MESSAGE' AND "readAt" IS NULL LIMIT 1`;
     const page = await prisma.message.findMany({
-      where: { channelId: id, channel: { workspaceId: active.workspaceId, isPrivate: false, ...workspaceResourceScope(session.user.id, "read") } },
+      where: { channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MESSAGE_PAGE_SIZE + 1,
       ...(before ? { cursor: { id: before }, skip: 1 } : {}),
@@ -47,9 +49,22 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     const hasMore = page.length > MESSAGE_PAGE_SIZE;
     const messages = page.slice(0, MESSAGE_PAGE_SIZE).reverse();
-    const documents = messages.length ? await prisma.$queryRaw<{ messageId: string; id: string; title: string }[]>`SELECT md."messageId", d."id", d."title" FROM "MessageDocument" md JOIN "Message" msg ON msg."id" = md."messageId" JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = md."workspaceId" JOIN "Document" d ON d."id" = md."documentId" AND d."workspaceId" = md."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND c."isPrivate" = false AND m."userId" = ${session.user.id} AND md."messageId" IN (${Prisma.join(messages.map((message) => message.id))})` : [];
+    const documents = messages.length ? await prisma.$queryRaw<{ messageId: string; id: string; title: string }[]>`SELECT md."messageId", d."id", d."title" FROM "MessageDocument" md JOIN "Message" msg ON msg."id" = md."messageId" JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = md."workspaceId" JOIN "Document" d ON d."id" = md."documentId" AND d."workspaceId" = md."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" LEFT JOIN "ProjectMember" pm ON pm."projectId" = d."projectId" AND pm."workspaceId" = d."workspaceId" AND pm."userId" = m."userId" LEFT JOIN "ProjectRole" pr ON pr."id" = pm."roleId" AND pr."projectId" = pm."projectId" AND pr."workspaceId" = pm."workspaceId" WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND c."isPrivate" = false AND m."userId" = ${session.user.id} AND (m."role" = 'ADMIN' OR 'view_work' = ANY(pr."permissions")) AND md."messageId" IN (${Prisma.join(messages.map((message) => message.id))})` : [];
     const byMessage = new Map(documents.map((item) => [item.messageId, { id: item.id, title: item.title }]));
-    return NextResponse.json(messages.map((message) => ({ ...message, document: byMessage.get(message.id) ?? null })), { status: 200, headers: { "X-Messages-Read-Through": readThrough.toISOString(), "X-Messages-Has-More": String(hasMore), ...(unread[0] ? { "X-Messages-Unread-Since": unread[0].createdAt.toISOString() } : {}), "Cache-Control": "no-store" } });
+    const work = messages.length ? await prisma.$queryRaw<{ messageId: string; id: string; title: string; kind: "task" | "decision" }[]>`
+      SELECT link."messageId", COALESCE(t."id", d."id") AS "id", COALESCE(t."title", d."title") AS "title", CASE WHEN t."id" IS NOT NULL THEN 'task' ELSE 'decision' END AS "kind"
+      FROM "MessageWorkLink" link JOIN "Message" msg ON msg."id" = link."messageId"
+      JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = link."workspaceId" AND c."projectId" IS NOT NULL
+      LEFT JOIN "Task" t ON t."id" = link."taskId" AND t."workspaceId" = c."workspaceId" AND t."projectId" = c."projectId"
+      LEFT JOIN "Decision" d ON d."id" = link."decisionId" AND d."workspaceId" = c."workspaceId" AND d."projectId" = c."projectId"
+      JOIN "WorkspaceMember" wm ON wm."workspaceId" = c."workspaceId" AND wm."userId" = ${session.user.id}
+      LEFT JOIN "ProjectMember" pm ON pm."projectId" = c."projectId" AND pm."workspaceId" = c."workspaceId" AND pm."userId" = wm."userId"
+      LEFT JOIN "ProjectRole" pr ON pr."id" = pm."roleId" AND pr."projectId" = pm."projectId" AND pr."workspaceId" = pm."workspaceId"
+      WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND NOT c."isPrivate"
+        AND (wm."role" = 'ADMIN' OR ('view_chat' = ANY(pr."permissions") AND 'view_work' = ANY(pr."permissions")))
+        AND (t."id" IS NOT NULL OR d."id" IS NOT NULL) AND link."messageId" IN (${Prisma.join(messages.map((message) => message.id))})` : [];
+    const workByMessage = new Map(work.map(({ messageId, ...item }) => [messageId, item]));
+    return NextResponse.json(messages.map((message) => ({ ...message, document: byMessage.get(message.id) ?? null, work: workByMessage.get(message.id) ?? null })), { status: 200, headers: { "X-Messages-Read-Through": readThrough.toISOString(), "X-Messages-Has-More": String(hasMore), ...(unread[0] ? { "X-Messages-Unread-Since": unread[0].createdAt.toISOString() } : {}), "Cache-Control": "no-store" } });
   } catch (error) {
     logger.error("Internal server error", { error });
     return NextResponse.json(
@@ -69,51 +84,49 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id } = await params;
     const active = await getActiveWorkspace(session.user.id);
     if (!active) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
-    const { content, documentId } = await req.json();
+    const { content, documentId, taskId, decisionId } = await req.json();
+    const targets = [documentId, taskId, decisionId].filter((value) => value !== undefined);
 
-    if (typeof content !== "string" || (!content.trim() && !documentId) || content.length > 4000 || (documentId !== undefined && (typeof documentId !== "string" || !documentId || documentId.length > 128))) {
+    if (typeof content !== "string" || (!content.trim() && !targets.length) || content.length > 4000 || targets.length > 1 || targets.some((value) => typeof value !== "string" || !value || value.length > 128)) {
       return NextResponse.json(
-        { error: "Add a message or a document; messages can have at most 4000 characters" },
+        { error: "Add a message or one project item; messages can have at most 4000 characters" },
         { status: 400 },
       );
     }
 
     const channel = await prisma.channel.findFirst({
-      where: { id, workspaceId: active.workspaceId, isPrivate: false, workspace: { members: { some: { userId: session.user.id } } } },
-      select: { id: true, workspaceId: true },
+      where: { id, workspaceId: active.workspaceId, ...channelScope(session.user.id, "send_messages") },
+      select: { id: true, workspaceId: true, projectId: true },
     });
 
     if (!channel) {
       return NextResponse.json({ error: "Channel not found" }, { status: 404 });
     }
 
-    const membership = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: session.user.id, workspaceId: channel.workspaceId } },
-      select: { role: true },
-    });
-    if (!membership) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
-    if (membership.role === "VIEWER") {
-      return NextResponse.json({ error: "You have read-only access to this channel" }, { status: 403 });
-    }
-
     const message = await prisma.$transaction(async (tx) => {
-      await lockWorkspaceWrite(tx, session.user.id, channel.workspaceId);
+      if (channel.projectId) await lockProjectPermission(tx, session.user.id, channel.workspaceId, channel.projectId, "send_messages");
+      else await lockWorkspaceWrite(tx, session.user.id, channel.workspaceId);
       const stillAvailable = await tx.channel.findFirst({
-        where: { id, workspaceId: channel.workspaceId, isPrivate: false },
+        where: { id, workspaceId: channel.workspaceId, projectId: channel.projectId, isPrivate: false },
         select: { id: true },
       });
       if (!stillAvailable) return null;
-      const document = documentId ? await tx.document.findFirst({ where: { id: documentId, workspaceId: channel.workspaceId }, select: { id: true, title: true } }) : null;
+      if (targets.length && channel.projectId) await lockProjectPermission(tx, session.user.id, channel.workspaceId, channel.projectId, "view_work");
+      const document = documentId && channel.projectId ? await tx.document.findFirst({ where: { id: documentId, workspaceId: channel.workspaceId, projectId: channel.projectId }, select: { id: true, title: true } }) : null;
       if (documentId && !document) return null;
+      const task = taskId && channel.projectId ? await tx.task.findFirst({ where: { id: taskId, workspaceId: channel.workspaceId, projectId: channel.projectId }, select: { id: true, title: true } }) : null;
+      const decision = decisionId && channel.projectId ? await tx.decision.findFirst({ where: { id: decisionId, workspaceId: channel.workspaceId, projectId: channel.projectId }, select: { id: true, title: true } }) : null;
+      if ((taskId && !task) || (decisionId && !decision)) return null;
       const created = await tx.message.create({
         data: { content: content.trim(), authorId: session.user.id, channelId: id },
         include: { author: { select: { id: true, name: true, image: true } } },
       });
       if (document) await tx.$executeRaw`INSERT INTO "MessageDocument" ("messageId", "documentId", "workspaceId") VALUES (${created.id}, ${document.id}, ${channel.workspaceId})`;
+      if (task || decision) await tx.$executeRaw`INSERT INTO "MessageWorkLink" ("messageId", "workspaceId", "taskId", "decisionId") VALUES (${created.id}, ${channel.workspaceId}, ${task?.id ?? null}, ${decision?.id ?? null})`;
       await notifyWorkspace(tx, { workspaceId: channel.workspaceId, actorId: session.user.id, type: "CHAT_MESSAGE", channelId: id });
-      return { ...created, document };
+      return { ...created, document, work: task ? { ...task, kind: "task" } : decision ? { ...decision, kind: "decision" } : null };
     });
-    if (!message) return NextResponse.json({ error: "Channel or document not found" }, { status: 404 });
+    if (!message) return NextResponse.json({ error: "Channel or project item not found" }, { status: 404 });
 
     publishChatChange(id);
     return NextResponse.json(message, { status: 201 });

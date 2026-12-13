@@ -1,5 +1,7 @@
 "use client";
 
+import { announceContextChange } from "@/lib/context-change";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/button";
@@ -28,12 +30,15 @@ export default function AcceptInvite({
         method: "POST",
       });
       if (res.ok) {
+        announceContextChange();
         router.push("/dashboard/workspace");
         router.refresh();
       } else {
         const data = await res.json().catch(() => ({}));
         setError(data.error ?? "Failed to accept invitation");
       }
+    } catch {
+      setError("Could not reach the server. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -61,7 +66,7 @@ export default function AcceptInvite({
               different email address.
             </p>
           )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}{/expired|not found|no longer available/i.test(error) && " Ask the workspace admin for a new invitation."}</p>}
         </CardContent>
       </Card>
     </div>

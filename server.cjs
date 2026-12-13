@@ -1,12 +1,12 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- The custom server runs as CommonJS. */
 const { createServer } = require("node:http");
-const { loadEnvConfig } = require("@next/env");
+const { loadApplicationEnvironment } = require("./config/environment.cjs");
 
 const dev = process.argv.includes("--dev");
 const seoAudit = process.argv.includes("--seo-audit");
 process.env.NODE_ENV = dev ? "development" : "production";
 process.env.LOCAL_SEO_AUDIT = seoAudit ? "1" : "0";
-loadEnvConfig(process.cwd());
+loadApplicationEnvironment({ dev });
 
 const next = require("next");
 const { attachRealtime } = require("./realtime/server.cjs");

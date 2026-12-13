@@ -18,6 +18,7 @@ export default function TasksClient({
   hasMore,
   initialPriority,
   initialStatus,
+  initialCreate = false,
 }: {
   initialTasks: TaskItem[];
   selectedTaskId?: string;
@@ -26,12 +27,13 @@ export default function TasksClient({
   hasMore: boolean;
   initialPriority: string;
   initialStatus: string;
+  initialCreate?: boolean;
 }) {
   const router = useRouter();
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
   const priority = initialPriority;
   const status = initialStatus;
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(initialCreate);
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [dismissedTaskId, setDismissedTaskId] = useState<string | null>(null);
   const taskFromUrl =
@@ -49,7 +51,7 @@ export default function TasksClient({
   return (
     <div>
       <div className="space-y-4 border-b pb-5">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold">Tasks</h1><p className="mt-1 text-sm text-muted-foreground">Track the work in your workspace.</p></div>{canWrite && <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" /> Add Task</Button>}</div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold">Tasks</h1><p className="mt-1 text-sm text-muted-foreground">Track the work in your project.</p></div>{canWrite && <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" /> Add Task</Button>}</div>
         <Filters
           priority={priority}
           status={status}
@@ -78,7 +80,7 @@ export default function TasksClient({
       )}
       {(page > 0 || hasMore) && <div className="mt-5 flex gap-2"><Button type="button" variant="outline" disabled={page === 0} onClick={() => navigate(page - 1)}>Previous</Button><Button type="button" variant="outline" disabled={!hasMore} onClick={() => navigate(page + 1)}>Next</Button></div>}
 
-      <AddTaskDialogue open={addOpen} setOpen={setAddOpen} onCreated={reload} />
+      <AddTaskDialogue open={addOpen} setOpen={(open) => { setAddOpen(open); if (!open && initialCreate) router.replace("/dashboard/tasks", { scroll: false }); }} onCreated={reload} />
 
       {activeTask && (
         <TaskDialogue

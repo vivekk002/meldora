@@ -106,6 +106,22 @@ function DecisionEditor({ decision, canWrite, members, onSaved, onReload, onOpen
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const editable = canWrite && decision.status !== "SUPERSEDED";
+  const dirty = title !== decision.title || question !== (decision.question || "") || context !== (decision.context || "") || alternatives !== decision.alternatives.join("\n") || outcome !== (decision.outcome || "") || rationale !== (decision.rationale || "") || ownerId !== (decision.ownerId || "") || effectiveDate !== dateValue(decision.effectiveDate) || reviewDate !== dateValue(decision.reviewDate) || replacementId !== "" || JSON.stringify([...participants].sort()) !== JSON.stringify(decision.participants.map((p) => p.userId).sort()) || JSON.stringify([...taskIds].sort()) !== JSON.stringify(decision.links.flatMap((link) => link.taskId ? [link.taskId] : []).sort()) || JSON.stringify([...documentIds].sort()) !== JSON.stringify(decision.links.flatMap((link) => link.documentId ? [link.documentId] : []).sort());
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeContext = (event: Event) => { if (!window.confirm("Your decision changes are not saved. Switch anyway?")) event.preventDefault(); };
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const beforeNavigation = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!link || link.target === "_blank" || link.hasAttribute("download") || link.origin !== window.location.origin || link.href === window.location.href) return;
+      if (!window.confirm("Your decision changes are not saved. Leave this page?")) { event.preventDefault(); event.stopPropagation(); }
+    };
+    window.addEventListener("meldora:before-context-change", beforeContext);
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", beforeNavigation, true);
+    return () => { window.removeEventListener("meldora:before-context-change", beforeContext); window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("click", beforeNavigation, true); };
+  }, [dirty]);
   const fieldClass = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-70";
   const toggle = (items: string[], set: (value: string[]) => void, id: string) => set(items.includes(id) ? items.filter((item) => item !== id) : [...items, id]);
   async function save(status?: "DECIDED" | "SUPERSEDED") {

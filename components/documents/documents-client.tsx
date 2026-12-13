@@ -29,6 +29,7 @@ interface DocumentsClientProps {
   initialSort: string;
   page: number;
   hasMore: boolean;
+  initialCreate?: boolean;
 }
 
 export default function DocumentsClient({
@@ -39,9 +40,10 @@ export default function DocumentsClient({
   initialSort,
   page,
   hasMore,
+  initialCreate = false,
 }: DocumentsClientProps) {
   const [documents, setDocuments] = useState(initialDocuments);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(initialCreate);
   const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState(initialSort);
   const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null);
@@ -88,7 +90,7 @@ export default function DocumentsClient({
           <Plus className="h-4 w-4" /> New Document
         </Button></div>}
       </div>
-      {canWrite && <p className="text-sm text-muted-foreground">Upload any file up to 10 MB. Uploaded files are available to workspace members.</p>}
+      {canWrite && <p className="text-sm text-muted-foreground">Upload any file up to 10 MB. People with access to this project’s work can view it.</p>}
       {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
 
       <form action="/dashboard/documents" className="flex flex-wrap items-end gap-4"><div className="w-full max-w-sm"><label htmlFor="document-search" className="text-sm font-medium">Search documents</label><Input id="document-search" name="q" type="search" className="mt-1" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title" /></div><div><label htmlFor="document-sort" className="text-sm font-medium">Sort by</label><select id="document-sort" name="sort" value={sort} onChange={(event) => setSort(event.target.value)} className="mt-1 block h-9 rounded-md border bg-background px-3 text-sm"><option value="recent">Recently updated</option><option value="name">Name</option></select></div><Button type="submit" variant="outline">Apply</Button></form>
@@ -150,7 +152,7 @@ export default function DocumentsClient({
         <CreateDocumentDialog
           workspaceId={workspaceId}
           open={createOpen}
-          setOpen={setCreateOpen}
+          setOpen={(open) => { setCreateOpen(open); if (!open && initialCreate) router.replace("/dashboard/documents", { scroll: false }); }}
         />
       )}
     </div>
