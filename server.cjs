@@ -14,7 +14,10 @@ const { startGitHubRecovery } = require("./realtime/github-recovery.cjs");
 
 const hostname = seoAudit ? "localhost" : "0.0.0.0";
 const port = seoAudit ? 3001 : Number(process.env.PORT || 3000);
-const app = next({ dev, hostname, port });
+// Keep Next's automatic upgrade listener separate: the shared HTTP server also
+// carries Socket.IO, whose upgrades must not be handled a second time by Next.
+const nextUpgradeServer = createServer();
+const app = next({ dev, hostname, port, httpServer: nextUpgradeServer });
 const handle = app.getRequestHandler();
 const server = createServer((request, response) => handle(request, response));
 const realtime = attachRealtime(server);
@@ -22,6 +25,9 @@ let githubRecovery;
 
 async function start() {
   await app.prepare();
+  server.on("upgrade", (request, socket, head) => {
+    if (!request.url?.startsWith("/socket.io/")) nextUpgradeServer.emit("upgrade", request, socket, head);
+  });
   server.listen(port, hostname, () => {
     console.log(`Meldora listening at http://${hostname}:${port} (${dev ? "development" : "production"})`);
     if (seoAudit) console.log("Local SEO audit mode: public pages are indexable only on localhost:3001.");

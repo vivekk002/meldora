@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     if (!ctx) return NextResponse.json({ error: "Repository is unavailable or GitHub access is required" }, { status: 404 });
     const pulls = await githubRequest<Pull[]>(`${repoPath(ctx.repository.owner.login, ctx.repository.name)}/pulls?state=all&per_page=50&sort=updated`, ctx.token);
     const scope = projectWorkScope(ctx.userId, ctx.project.id, "view_work");
-    const links = await prisma.gitHubPullRequestLink.findMany({ where: { workspaceId: ctx.membership.workspaceId, pullRequest: { repositoryMappingId: ctx.mapping.id }, OR: [{ task: { is: scope } }, { decision: { is: scope } }] }, select: { id: true, pullRequest: { select: { githubPullRequestId: true } }, decision: { select: { id: true, title: true } }, task: { select: { id: true, title: true } } } });
+    const links = await prisma.gitHubPullRequestLink.findMany({ where: { workspaceId: ctx.membership.workspaceId, pullRequest: { repositoryMappingId: ctx.mapping.id }, OR: [{ task: { is: scope } }, { decision: { is: scope } }] }, select: { id: true, pullRequest: { select: { githubPullRequestId: true } }, decision: { select: { id: true, title: true, status: true } }, task: { select: { id: true, title: true, status: true } } } });
     return NextResponse.json({ pulls: pulls.map((pull) => ({ number: pull.number, title: pull.title, state: pull.merged_at ? "merged" : pull.state, url: pull.html_url, links: links.filter((link) => link.pullRequest.githubPullRequestId === String(pull.id)).map(({ id, decision, task }) => ({ id, decision, task })) })) });
   } catch { return NextResponse.json({ error: "Unable to verify GitHub access or load pull requests" }, { status: 502 }); }
 }

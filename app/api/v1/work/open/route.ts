@@ -8,12 +8,13 @@ export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await request.json().catch(() => null);
-  if (!body || !["task", "document", "decision"].includes(body.kind) || typeof body.id !== "string" || !body.id || body.id.length > 128) return NextResponse.json({ error: "Invalid work link" }, { status: 400 });
+  if (!body || !["task", "document", "decision", "channel"].includes(body.kind) || typeof body.id !== "string" || !body.id || body.id.length > 128) return NextResponse.json({ error: "Invalid work link" }, { status: 400 });
   const context = await getWorkLinkContext(session.user.id, body.kind as WorkLinkKind, body.id);
   if (!context) return NextResponse.json({ error: "This item is unavailable or you no longer have access." }, { status: 404 });
   const response = NextResponse.json({ ok: true });
   const options = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 };
   response.cookies.set(ACTIVE_WORKSPACE_COOKIE, context.workspaceId, options);
-  response.cookies.set(ACTIVE_PROJECT_COOKIE, context.projectId, options);
+  if (context.projectId) response.cookies.set(ACTIVE_PROJECT_COOKIE, context.projectId, options);
+  else response.cookies.delete(ACTIVE_PROJECT_COOKIE);
   return response;
 }

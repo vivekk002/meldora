@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { NativeSelect } from "../ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface CreateChannelDialogProps {
@@ -75,7 +76,7 @@ export default function CreateChannelDialog({
         </DialogHeader>
         <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2"><Label htmlFor="channel-scope">Location</Label><select id="channel-scope" value={projectId} disabled={lockProject} onChange={(event) => setProjectId(event.target.value)} className="rounded-md border bg-background px-3 py-2 text-sm">{workspaceWrite && !lockProject && <option value="">Workspace ? all members</option>}{projects.filter((project) => project.canManage && (!lockProject || project.id === initialProjectId)).map((project) => <option key={project.id} value={project.id}>Project ? {project.name}</option>)}</select><p className="text-xs leading-5 text-muted-foreground">{projectId ? "Visible to workspace admins and project members with chat access." : "Visible to all workspace members."}</p></div>
+          <div className="flex flex-col gap-2"><Label htmlFor="channel-scope">Location</Label><NativeSelect id="channel-scope" value={projectId} disabled={lockProject} onChange={(event) => setProjectId(event.target.value)}>{workspaceWrite && !lockProject && <option value="">Workspace — all members</option>}{projects.filter((project) => project.canManage && (!lockProject || project.id === initialProjectId)).map((project) => <option key={project.id} value={project.id}>Project — {project.name}</option>)}</NativeSelect><p className="text-xs leading-5 text-muted-foreground">{projectId ? "Visible to workspace admins and project members with chat access." : "Visible to all workspace members."}</p></div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="channel-name">Channel name</Label>
             <Input
@@ -83,7 +84,6 @@ export default function CreateChannelDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. general"
-              autoFocus
             />
           </div>
           <div className="flex flex-col gap-2">

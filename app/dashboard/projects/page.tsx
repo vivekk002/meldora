@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import NoWorkspace from "@/components/dashboard/no-workspace";
 import ProjectsClient from "@/components/projects/projects-client";
 import { getActiveProject } from "@/lib/active-project";
+import { hasProjectPermission, PROJECT_PERMISSIONS } from "@/lib/project-permissions";
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ project?: string | string[] }> }) {
   const session = await auth();
@@ -39,6 +40,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     projects={projects.map((project) => {
       const permissions = project.members.find((member) => member.userId === session.user.id)?.role.permissions ?? [];
       return { ...project, roles: project.roles.map((role) => ({ id: role.id, name: role.name, permissions: role.permissions, memberCount: role._count.members })),
+        yourRole: admin ? "Workspace admin" : project.members.find((member) => member.userId === session.user.id)?.role.name ?? "No project role",
+        effectivePermissions: PROJECT_PERMISSIONS.filter((permission) => permission !== "manage_github" && hasProjectPermission(workspace.role, permissions, permission)),
         canViewWork: admin || permissions.includes("view_work"),
         canManageMembers: admin || (workspace.role !== "VIEWER" && permissions.includes("manage_members")),
         canManageRoles: admin || (workspace.role !== "VIEWER" && permissions.includes("manage_roles")),
