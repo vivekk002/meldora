@@ -3,10 +3,10 @@
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { ReactNode } from "react";
-import { Search, LogOut, UserRound } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Input } from "@/components/ui/input";
+import { ProjectSearch } from "@/components/dashboard/project-search";
 import { Notifications } from "@/components/dashboard/notifications";
 import { ContextGuard } from "@/components/dashboard/context-guard";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -53,25 +53,7 @@ export function DashboardShell({ children, username, role, activeWorkspaceId, wo
             {workspaceName && <nav aria-label="Current location" className="hidden min-w-0 shrink items-center gap-2 text-sm text-muted-foreground lg:flex"><Link href="/dashboard/workspace" className="max-w-32 truncate hover:text-foreground">{workspaceName}</Link>{projectContext && projectName && <><span aria-hidden="true">/</span>{canViewProjectWork ? <Link href="/dashboard/project" className="max-w-36 truncate font-medium text-foreground hover:text-primary">{projectName}</Link> : <span className="max-w-36 truncate font-medium text-foreground">{projectName}</span>}</>}</nav>}
 
             <div className="flex min-w-0 flex-1 items-center justify-between gap-1 sm:gap-6">
-              <form
-                action="/dashboard/search"
-                method="get"
-                className="min-w-0 w-full max-w-sm"
-              >
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    type="search"
-                    name="q"
-                    placeholder="Search"
-                    aria-label="Search documents and tasks"
-                    minLength={2}
-                    maxLength={100}
-                    enterKeyHint="search"
-                    className="pl-10"
-                  />
-                </div>
-              </form>
+              <ProjectSearch key={`${activeWorkspaceId ?? ""}:${activeProjectId ?? ""}`} workspaceId={activeWorkspaceId} projectId={activeProjectId} />
 
               <div className="flex shrink-0 items-center gap-0 sm:gap-4">
                 <Notifications />

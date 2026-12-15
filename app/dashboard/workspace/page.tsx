@@ -70,25 +70,26 @@ export default async function WorkspacePage() {
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 lg:gap-10">
+    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 lg:gap-8">
       <header className="border-b border-border pb-6">
         <div className="flex min-w-0 items-start gap-4">
           <div aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-lg font-semibold text-primary sm:size-14 sm:text-xl">{workspace.name.charAt(0).toUpperCase()}</div>
-          <div className="min-w-0"><p className="text-sm text-muted-foreground">Workspace overview</p><h1 className="mt-1 break-words text-3xl font-semibold leading-tight sm:text-4xl">{workspace.name}</h1>{workspace.description && <p className="mt-2 max-w-2xl break-words text-sm leading-6 text-muted-foreground">{workspace.description}</p>}</div>
+          <div className="min-w-0"><p className="text-sm text-muted-foreground">Workspace overview</p><h1 className="mt-1 break-words text-balance text-3xl font-semibold leading-tight sm:text-4xl">{workspace.name}</h1>{workspace.description && <p className="mt-2 max-w-2xl break-words text-pretty text-sm leading-6 text-muted-foreground">{workspace.description}</p>}</div>
         </div>
-        <section aria-label="Workspace totals" className="mt-7"><p className="mb-3 text-xs text-muted-foreground">Work and conversations visible to you</p><dl className="grid grid-cols-2 gap-y-4 sm:grid-cols-4">{stats.map((stat, index) => <div key={stat.label} className={`min-w-0 border-l border-border pl-4 first:border-0 first:pl-0 sm:pl-5 ${index % 2 === 0 && index !== 0 ? "border-l-0 pl-0 sm:border-l sm:pl-5" : ""}`}><dt className="text-sm text-muted-foreground">{stat.label}</dt><dd className="mt-1 text-xl font-medium tabular-nums">{stat.value}</dd></div>)}</dl></section>
+        <section aria-label="Workspace totals" className="mt-7"><p className="mb-3 text-xs text-muted-foreground">Work and conversations visible to you</p><dl className="grid grid-cols-2 gap-y-4 sm:grid-cols-4">{stats.map((stat, index) => <div key={stat.label} className={`min-w-0 ${index % 2 === 1 ? "border-l border-border pl-4 sm:pl-5" : index > 0 ? "sm:border-l sm:border-border sm:pl-5" : ""}`}><dt className="text-sm text-muted-foreground">{stat.label}</dt><dd className="mt-1 text-xl font-medium tabular-nums">{stat.value}</dd></div>)}</dl></section>
       </header>
 
       <GettingStarted key={`${session.user.id}:${workspaceId}`} userId={session.user.id} workspaceId={workspaceId} hasProject={projects.length > 0} hasWork={tasksCount + documentsCount + decisionsCount > 0} hasTeam={membersCount > 1} hasInvitation={Boolean(pendingInvitation)} isAdmin={membership.role === "ADMIN"} canCreateTask={taskProjects.length > 0} canCreateDocument={documentProjects.length > 0} canCreateDecision={decisionProjects.length > 0} />
 
-      <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] xl:items-start xl:gap-10">
-        <WorkspaceProjects projects={projects} activeProjectId={activeProject?.id} />
-        <QuickActions projects={quickActionProjects} activeProjectId={activeProject?.id} />
-      </div>
-
-      <div className="grid min-w-0 gap-8 border-t border-border pt-7 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] xl:gap-10">
-        <Activity activities={activities} />
-        <TeamMembers members={members} />
+      <div className="grid min-w-0 gap-6 lg:gap-8 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-6 lg:gap-8">
+          <WorkspaceProjects projects={projects} activeProjectId={activeProject?.id} />
+          <Activity activities={activities} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-6 lg:gap-8">
+          <QuickActions projects={quickActionProjects} activeProjectId={activeProject?.id} />
+          <TeamMembers members={members} />
+        </div>
       </div>
     </div>
   );

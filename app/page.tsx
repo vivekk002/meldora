@@ -8,6 +8,7 @@ import { FaqSection } from "@/components/marketing/faq-section";
 import { faqItems } from "@/lib/marketing-faq";
 import { ExploreLink } from "@/components/marketing/page-intro";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { getSiteUrl } from "@/lib/seo";
 
 export const metadata = {
@@ -35,13 +36,26 @@ export default async function Home() {
         <div className="mt-8 flex flex-wrap items-center gap-5"><Button asChild size="lg"><Link href="/signup">Get started <ArrowRight aria-hidden="true" className="size-4" /></Link></Button><ExploreLink href="/features/decision-log">Explore the decision log</ExploreLink></div>
       </div>
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm sm:p-7" aria-label="Illustrative example of connected work">
-        <div className="flex items-center justify-between gap-4 border-b border-border pb-4"><span className="text-sm font-medium">A connected piece of work</span><span className="text-xs text-muted-foreground">Illustrative example</span></div>
+        <div className="flex items-center justify-between gap-4 border-b border-border pb-4"><span className="text-sm font-medium">Connected context</span><span className="text-xs text-muted-foreground">Illustrative example</span></div>
         <div className="relative ml-2 space-y-0 border-l border-border py-2 pl-6">
-          <div className="relative py-4"><span className="absolute -left-[29px] top-6 size-2 rounded-full bg-primary ring-4 ring-card" /><div className="flex items-center gap-2 text-xs text-muted-foreground"><CircleCheck className="size-4 text-primary" /> Decision</div><p className="mt-2 font-medium">Choose an upload storage approach</p><p className="mt-1 text-sm leading-6 text-muted-foreground">Context, alternatives and rationale in one record.</p></div>
-          <div className="relative border-t border-border py-4"><span className="absolute -left-[29px] top-6 size-2 rounded-full bg-primary ring-4 ring-card" /><div className="flex items-center gap-2 text-xs text-muted-foreground"><ListTodo className="size-4 text-primary" /> Related task</div><p className="mt-2 font-medium">Implement document uploads</p></div>
-          <div className="relative border-t border-border py-4"><span className="absolute -left-[29px] top-6 size-2 rounded-full bg-primary ring-4 ring-card" /><div className="flex items-center gap-2 text-xs text-muted-foreground"><GitPullRequest className="size-4 text-primary" /> Linked pull request</div><p className="mt-2 font-medium">Review the implementation</p></div>
+          <div className="relative py-4">
+            <span className="absolute -left-[29px] top-6 size-2 rounded-full bg-primary ring-4 ring-card" />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><CircleCheck className="size-4 text-primary" /><span>Decision</span><Badge variant="success" className="px-1.5 py-0 text-[11px]">Decided</Badge></div>
+            <p className="mt-2 font-medium text-foreground">Choose an upload storage approach</p>
+            <div className="mt-2 rounded-md border border-primary/25 border-l-4 border-l-primary bg-accent/40 px-3 py-2 text-xs leading-5 text-foreground">Store binary files in object storage with signed metadata records in PostgreSQL.</div>
+          </div>
+          <div className="relative border-t border-border py-4">
+            <span className="absolute -left-[29px] top-6 size-2 rounded-full bg-primary ring-4 ring-card" />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><ListTodo className="size-4 text-primary" /><span>Related task</span><Badge variant="secondary" className="px-1.5 py-0 text-[11px]">In progress</Badge></div>
+            <p className="mt-2 font-medium text-foreground">Implement document uploads</p>
+          </div>
+          <div className="relative border-t border-border py-4">
+            <span className="absolute -left-[29px] top-6 size-2 rounded-full bg-primary ring-4 ring-card" />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><GitPullRequest className="size-4 text-primary" /><span>Linked pull request</span><Badge variant="success" className="px-1.5 py-0 text-[11px]">Merged</Badge></div>
+            <p className="mt-2 font-medium text-foreground"><span className="tabular-nums text-muted-foreground">#142</span> Stream uploads to object storage</p>
+          </div>
         </div>
-        <p className="border-t border-border pt-4 text-xs leading-5 text-muted-foreground">Connect a decision to work your team can follow.</p>
+        <p className="border-t border-border pt-4 text-xs leading-5 text-muted-foreground">Keep the decision, task, document, and pull request linked in one timeline.</p>
       </div>
     </section>
     <section className="border-y border-border bg-card"><div className="mx-auto grid max-w-6xl gap-8 px-5 py-14 sm:px-6 md:grid-cols-3 md:gap-12 md:py-18">

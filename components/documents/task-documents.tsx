@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { LinkedRecordRow } from "@/components/dashboard/linked-record-row";
 
 type DocumentOption = { id: string; title: string };
 
@@ -33,8 +35,8 @@ export function TaskDocuments({ taskId, canWrite }: { taskId: string; canWrite: 
     catch { setError("Could not update document links. Please try again."); }
     finally { setBusy(false); }
   }
-  return <section className="mt-4 space-y-3 border-t pt-4" aria-label="Task documents"><h3 className="text-sm font-medium">Related documents</h3>{documents.length ? <ul className="space-y-2">{documents.map((document) => <li key={document.id} className="flex items-center justify-between gap-3 text-sm"><Link className="break-words text-primary underline underline-offset-4" href={`/dashboard/documents/${encodeURIComponent(document.id)}`}>{document.title}</Link>{canWrite && <button type="button" className="text-muted-foreground underline" disabled={busy} onClick={() => void change(document.id, "DELETE")} aria-label={`Remove ${document.title} from task`}>Remove</button>}</li>)}</ul> : <p className="text-sm text-muted-foreground">No documents linked to this task.</p>}
-    {canWrite && <div className="space-y-2"><label className="block text-sm" htmlFor="task-document-search">Find a document</label><input id="task-document-search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Search document titles" className="w-full rounded-md border bg-background px-3 py-2 text-sm" /><div className="flex gap-2"><select aria-label="Document to attach" value={selection} onChange={(event) => setSelection(event.target.value)} className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm"><option value="">Select a document</option>{options.filter((option) => !documents.some((item) => item.id === option.id)).map((option) => <option key={option.id} value={option.id}>{option.title || "Untitled"}</option>)}</select><Button size="sm" variant="outline" disabled={!selection || busy} onClick={() => void change(selection, "POST")}>Attach</Button></div><div className="flex gap-2"><Button size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><Button size="sm" variant="ghost" disabled={!hasMore} onClick={() => setPage(page + 1)}>Next</Button></div></div>}
+  return <section className="mt-4 space-y-3 border-t pt-4" aria-label="Task documents"><h3 className="text-sm font-medium">Related documents</h3>{documents.length ? <ul className="space-y-2">{documents.map((document) => <li key={document.id}><LinkedRecordRow compact kind="document" title={document.title} href={`/dashboard/documents/${encodeURIComponent(document.id)}`} action={canWrite && <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => void change(document.id, "DELETE")} aria-label={`Remove ${document.title} from task`}>Remove</Button>} /></li>)}</ul> : <p className="text-sm text-muted-foreground">No documents linked to this task.</p>}
+    {canWrite && <div className="space-y-2"><label className="block text-sm font-medium" htmlFor="task-document-search">Find a document</label><Input id="task-document-search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Search document titles" /><div className="flex gap-2"><NativeSelect aria-label="Document to attach" value={selection} onChange={(event) => setSelection(event.target.value)} wrapperClassName="min-w-0 flex-1"><option value="">Select a document</option>{options.filter((option) => !documents.some((item) => item.id === option.id)).map((option) => <option key={option.id} value={option.id}>{option.title || "Untitled"}</option>)}</NativeSelect><Button size="sm" variant="outline" disabled={!selection || busy} onClick={() => void change(selection, "POST")}>Attach</Button></div>{(page > 0 || hasMore) && <div className="flex gap-2"><Button size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><Button size="sm" variant="ghost" disabled={!hasMore} onClick={() => setPage(page + 1)}>Next</Button></div>}</div>}
     {error && <p role="alert" className="text-sm text-destructive">{error} <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>}
   </section>;
 }

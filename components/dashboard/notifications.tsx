@@ -32,6 +32,7 @@ export function Notifications() {
   const [items, setItems] = useState<Notification[]>([]);
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState(false);
+  const [openError, setOpenError] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -52,6 +53,7 @@ export function Notifications() {
   }, [refresh]);
   async function open(item: Notification) {
     if (!window.dispatchEvent(new Event("meldora:before-context-change", { cancelable: true }))) return;
+    setOpenError(false);
     try {
       if (item.type === "INVITATION") { router.push(item.href); return; }
       const switchResponse = await fetch("/api/v1/workspace/active", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId: item.workspaceId }) });
@@ -68,25 +70,25 @@ export function Notifications() {
         await refresh();
       }
       window.location.assign(item.href);
-    } catch { setError(true); }
+    } catch { setOpenError(true); }
   }
-  return <DropdownMenu onOpenChange={(open) => { if (open) void refresh(); }}>
+  return <div className="relative"><DropdownMenu onOpenChange={(open) => { if (open) void refresh(); }}>
     <DropdownMenuTrigger asChild>
-      <Button variant="ghost" size="icon" className="relative" aria-label={`Notifications${unread ? `, ${unread} unread` : ", no unread notifications"}`}>
+      <Button variant="ghost" size="icon" className="relative" aria-label={error ? "Notifications unavailable" : !loaded ? "Loading notifications" : `Notifications${unread ? `, ${unread} unread` : ", no unread notifications"}`}>
         <Bell className="size-5" aria-hidden="true" />
-        {unread > 0 && <span aria-hidden="true" className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-background ring-2 ring-background">{unread > 99 ? "99+" : unread}</span>}
+        {!error && loaded && unread > 0 && <span aria-hidden="true" className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold tabular-nums leading-none text-white ring-2 ring-background">{unread > 99 ? "99+" : unread}</span>}
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
       <DropdownMenuLabel>Notifications</DropdownMenuLabel><DropdownMenuSeparator />
-      {error && <p role="alert" className="px-2 py-3 text-sm text-destructive">Could not load notifications or open this item. It may no longer be available; refresh and try again.</p>}
+      {error && <div role="alert" className="px-2 py-3 text-sm text-destructive"><p>Could not load notifications. Check your connection and try again.</p><button type="button" className="mt-2 underline underline-offset-4" onClick={() => void refresh()}>Try again</button></div>}
       {!error && !loaded && <p className="px-2 py-3 text-sm text-muted-foreground">Loading...</p>}
       {!error && loaded && items.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
-      {items.map((item) => <DropdownMenuItem key={item.id} onSelect={() => void open(item)} className="block whitespace-normal py-2">
+      {!error && items.map((item) => <DropdownMenuItem key={item.id} onSelect={() => void open(item)} className="block whitespace-normal py-2">
         <span className={item.readAt ? "text-muted-foreground" : "font-medium"}>{description(item)}</span>
         <span className="block text-xs text-muted-foreground">{item.workspace}</span>
       </DropdownMenuItem>)}
       {(page > 0 || hasMore) && <div className="flex justify-between gap-2 border-t p-2"><Button type="button" size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Newer</Button><Button type="button" size="sm" variant="outline" disabled={!hasMore} onClick={() => setPage((current) => current + 1)}>Older</Button></div>}
     </DropdownMenuContent>
-  </DropdownMenu>;
+  </DropdownMenu>{openError && <div role="alert" className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md"><p>This notification could not be opened. The item may no longer be available or you may have lost access. Refresh the page to update your workspace.</p><button type="button" className="mt-2 text-primary underline underline-offset-4" onClick={() => setOpenError(false)}>Dismiss</button></div>}</div>;
 }

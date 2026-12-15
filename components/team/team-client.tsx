@@ -18,6 +18,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { WorkPage, WorkPageHeader } from "@/components/dashboard/work-page";
 
 interface MemberItem {
   id: string;
@@ -95,7 +96,8 @@ export default function TeamClient({
   const changeRole = async (memberId: string, role: string) => {
     const member = members.find((item) => item.id === memberId);
     if (!member || member.role === role) return;
-    if (!window.confirm(`Change ${member.user.name || member.user.email}'s workspace role from ${member.role.toLowerCase()} to ${role.toLowerCase()}? This changes what they can access and do in ${workspaceName}.`)) return;
+    const effect = role === "ADMIN" ? "Workspace admins can manage members and access every project." : role === "VIEWER" ? "Workspace viewers cannot make project changes, even when their project role grants them." : "Project access depends on their assigned project roles.";
+    if (!window.confirm(`Change ${member.user.name || member.user.email}'s workspace role from ${member.role.toLowerCase()} to ${role.toLowerCase()}? ${effect} Existing project roles remain assigned.`)) return;
     setActionError("");
     try {
       const response = await fetch(`/api/v1/workspace/members/${memberId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) });
@@ -164,30 +166,38 @@ export default function TeamClient({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold">Team</h1>
-          <p className="break-words text-muted-foreground">{workspaceName}</p>
-        </div>
-        {isAdmin && (
+    <WorkPage>
+      <WorkPageHeader
+        context={workspaceName}
+        title="Team"
+        description="Manage workspace members, roles and invitation links."
+        actions={isAdmin && (
           <Button onClick={() => setInviteOpen(true)}>
-            <Plus className="h-4 w-4" /> Invite Member
+            <Plus className="size-4" /> Invite Member
           </Button>
         )}
-      </div>
+      />
+      {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
 
       <Card>
-        <CardHeader>
-          <CardTitle>Members ({members.length})</CardTitle>
+        <CardHeader className="border-b border-border pb-4">
+          <CardTitle className="tabular-nums">Members ({members.length})</CardTitle>
+          <p className="text-sm text-muted-foreground">Workspace roles set the overall access level; project roles determine access to individual projects.</p>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col gap-3">
+          <div className="mb-4 rounded-lg border border-border bg-muted/30 p-4">
+            <ul className="space-y-1 text-sm text-muted-foreground">
+              <li><strong className="text-foreground">Admin:</strong> manages workspace members and invitations and can access all projects.</li>
+              <li><strong className="text-foreground">Member:</strong> project access and actions depend on assigned project roles.</li>
+              <li><strong className="text-foreground">Viewer:</strong> can view allowed project work and chat, but project write permissions are not effective.</li>
+            </ul>
+            <p className="mt-2 text-xs text-muted-foreground">GitHub repository access is checked separately. Every workspace must retain at least one admin.</p>
+          </div>
+          <div className="divide-y divide-border">
             {members.map((member) => (
               <div
                 key={member.id}
-                className="flex flex-wrap items-center gap-3 border-b py-3 last:border-0 sm:flex-nowrap"
+                className="flex flex-wrap items-center gap-3 py-3.5 last:pb-0 sm:flex-nowrap"
               >
                 <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto">
                 <Avatar>
@@ -208,7 +218,7 @@ export default function TeamClient({
                   </span>
                 </div>
                 </div>
-                <span className="text-xs text-muted-foreground hidden sm:block">
+                <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">
                   Joined {format(new Date(member.joinedAt), "MMM d, yyyy")}
                 </span>
                 {isAdmin ? (
@@ -248,14 +258,14 @@ export default function TeamClient({
 
       {isAdmin && (
         <Card id="workspace-invitations">
-          <CardHeader>
+          <CardHeader className="border-b border-border pb-4">
             <CardTitle>Workspace invitation links</CardTitle>
             <p className="text-sm text-muted-foreground">Links created for {workspaceName}. Meldora does not send invitation emails; share each link with its intended recipient.</p>
           </CardHeader>
           <CardContent>
             {invitations.length === 0 ? <p className="text-sm text-muted-foreground">No active or expired invitation links.</p> : <ul className="divide-y divide-border">
               {invitations.map((inv) => <li key={inv.id} className="flex flex-wrap items-center gap-3 py-4 sm:flex-nowrap">
-                <div className="min-w-0 flex-1 basis-full sm:basis-auto"><p className="break-all text-sm font-medium">{inv.email}</p><p className="mt-1 text-xs text-muted-foreground"><span className="capitalize">{inv.role.toLowerCase()}</span> - {inv.isExpired ? "Expired on" : "Active - expires"} {new Date(inv.expiresAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })} UTC</p>{inv.isExpired && <p className="mt-1 text-xs text-muted-foreground">Create a new invitation if the person still needs access.</p>}</div>
+                <div className="min-w-0 flex-1 basis-full sm:basis-auto"><p className="break-all text-sm font-medium">{inv.email}</p><p className="mt-1 text-xs tabular-nums text-muted-foreground"><span className="capitalize">{inv.role.toLowerCase()}</span> - {inv.isExpired ? "Expired on" : "Active - expires"} {new Date(inv.expiresAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })} UTC</p>{inv.isExpired && <p className="mt-1 text-xs text-muted-foreground">Create a new invitation if the person still needs access.</p>}</div>
                 {!inv.isExpired && inv.token && <><Button variant="outline" size="sm" aria-label={`Copy invitation link for ${inv.email}`} onClick={() => void copyActiveInvitation(inv)}>{copiedPath === `/invite/${inv.token}` ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copiedPath === `/invite/${inv.token}` ? "Copied" : "Copy link"}</Button><Button variant="ghost" size="icon" aria-label={`Revoke invitation for ${inv.email}`} onClick={() => { setRevokeError(""); setRevokeTarget(inv); }}><Trash2 className="h-4 w-4 text-destructive" /></Button></>}
               </li>)}
             </ul>}
@@ -282,13 +292,15 @@ export default function TeamClient({
       {inviteOpen && (
         <Dialog open={inviteOpen} onOpenChange={(open) => { setInviteOpen(open); if (!open) setInviteUrl(""); }}>
           <DialogContent>
-            <DialogTitle className="text-xl font-semibold mb-1">
-              Invite Member
-            </DialogTitle>
-            <DialogDescription className="mb-4 text-sm text-muted-foreground">Create a link for someone to join this workspace. Share it with them; Meldora does not send an email.</DialogDescription>
-            {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
+            <DialogHeader>
+              <DialogTitle className="text-xl font-semibold">
+                Invite Member
+              </DialogTitle>
+              <DialogDescription className="text-sm text-muted-foreground">Create a link for someone to join this workspace. Share it with them; Meldora does not send an email.</DialogDescription>
+            </DialogHeader>
+            {actionError && <p role="alert" className="mt-3 text-sm text-destructive">{actionError}</p>}
             {inviteUrl ? (
-              <div className="flex flex-col gap-3">
+              <div className="mt-4 flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">
                   Share this link with the invitee:
                 </p>
@@ -299,25 +311,26 @@ export default function TeamClient({
                   />
                   <Button onClick={() => copy(inviteUrl)} aria-label="Copy invitation link">
                     {copiedPath === inviteUrl ? (
-                      <Check className="h-4 w-4" />
+                      <Check className="size-4" />
                     ) : (
-                      <Copy className="h-4 w-4" />
+                      <Copy className="size-4" />
                     )}
                   </Button>
                 </div>
-                <Button
-                  variant="outline"
-                  className="mt-2"
-                  onClick={() => {
-                    setInviteOpen(false);
-                    setInviteUrl("");
-                  }}
-                >
-                  Done
-                </Button>
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setInviteOpen(false);
+                      setInviteUrl("");
+                    }}
+                  >
+                    Done
+                  </Button>
+                </DialogFooter>
               </div>
             ) : (
-              <div className="flex flex-col gap-4">
+              <div className="mt-4 flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="invite-email">Email</Label>
                   <Input
@@ -342,7 +355,7 @@ export default function TeamClient({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="flex justify-end gap-2">
+                <DialogFooter>
                   <Button
                     variant="outline"
                     onClick={() => setInviteOpen(false)}
@@ -355,12 +368,12 @@ export default function TeamClient({
                   >
                     {loading ? "Creating..." : "Create Invite"}
                   </Button>
-                </div>
+                </DialogFooter>
               </div>
             )}
           </DialogContent>
         </Dialog>
       )}
-    </div>
+    </WorkPage>
   );
 }

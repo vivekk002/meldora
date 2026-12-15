@@ -51,7 +51,7 @@ export function EmailSettings() {
     finally { setBusy(false); }
   }
   if (!user) return null;
-  return <section className="space-y-4 rounded-lg border bg-card p-6">
+  return <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
     <h2 className="text-lg font-semibold">Email addresses</h2>
     <ul className="space-y-2">{user.emailAddresses.map((email) => <li key={email.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
       <span className="break-all">{email.emailAddress} {email.id === user.primaryEmailAddressId ? "(primary)" : email.verification.status === "verified" ? "(verified)" : "(not verified)"}</span>

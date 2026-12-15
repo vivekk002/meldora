@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import ChatClient from "@/components/chat/chat-client";
 import NoWorkspace from "@/components/dashboard/no-workspace";
 import { getActiveWorkspace } from "@/lib/active-workspace";
@@ -8,20 +8,35 @@ import { hasWorkspaceCapability } from "@/lib/workspace-authorization";
 import { channelScope } from "@/lib/channel-authorization";
 import { getActiveProject, projectPermissionScope } from "@/lib/active-project";
 import { canAccessProject } from "@/lib/project-authorization";
+import { getWorkLinkContext } from "@/lib/work-link-context";
+import { WorkContextSwitch } from "@/components/dashboard/work-context-switch";
+import { safeSharedWorkPath } from "@/lib/safe-work-return";
 
 export default async function ChatPage({ searchParams }: { searchParams: Promise<{ channel?: string | string[]; scope?: string; project?: string }> }) {
   const session = await auth();
+  const { channel, scope, project } = await searchParams;
   if (!session?.user) {
-    redirect("/login");
+    const query = new URLSearchParams();
+    if (scope) query.set("scope", scope);
+    if (project) query.set("project", project);
+    if (typeof channel === "string") query.set("channel", channel);
+    const destination = safeSharedWorkPath(`/dashboard/chat?${query}`);
+    redirect(destination ? `/login?return_to=${encodeURIComponent(destination)}` : "/login");
   }
 
+  const channelId = typeof channel === "string" ? channel : undefined;
+  const target = channelId ? await getWorkLinkContext(session.user.id, "channel", channelId) : null;
+  if (channelId && (!target || (target.projectId ? scope !== "project" || project !== target.projectId : scope === "project" || Boolean(project)))) notFound();
   const membership = await getActiveWorkspace(session.user.id);
 
   if (!membership) {
     return <NoWorkspace />;
   }
 
-  const { channel, scope, project } = await searchParams;
+  if (channelId && target) {
+    const selectedChatProject = target.projectId ? await getActiveProject(session.user.id, membership.workspaceId, "view_chat") : null;
+    if (target.workspaceId !== membership.workspaceId || (target.projectId && selectedChatProject?.id !== target.projectId)) return <WorkContextSwitch kind="channel" id={channelId} />;
+  }
   const activeProject = scope === "project"
     ? project
       ? await prisma.project.findFirst({ where: { id: project, workspaceId: membership.workspaceId, ...projectPermissionScope(session.user.id, "view_chat") }, select: { id: true, name: true, isDefault: true } })

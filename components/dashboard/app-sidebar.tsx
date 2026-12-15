@@ -57,6 +57,23 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
       window.location.assign("/dashboard/workspace");
     } catch (error) { setSwitchError(error instanceof Error ? error.message : "Could not switch workspace."); setSwitching(false); }
   }
+  async function switchProject(projectId: string) {
+    if (!projectId || projectId === contextProjectId || !mayChangeContext()) return;
+    setSwitching(true); setSwitchError("");
+    try {
+      const response = await fetch("/api/v1/projects/active", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId }) });
+      if (!response.ok) throw new Error("Could not switch project. Try again.");
+      announceContextChange();
+      setOpenMobile(false);
+      const preservedPaths = ["/dashboard/project", "/dashboard/tasks", "/dashboard/documents", "/dashboard/decisions", "/dashboard/timeline"];
+      const destination = pathname && preservedPaths.includes(pathname)
+        ? pathname
+        : pathname === "/dashboard/projects"
+          ? `/dashboard/projects?project=${encodeURIComponent(projectId)}`
+          : "/dashboard/project";
+      window.location.assign(destination);
+    } catch (error) { setSwitchError(error instanceof Error ? error.message : "Could not switch project."); setSwitching(false); }
+  }
   const navItems = (items: typeof workspaceNavigation) => items.map((item) => {
     const active = !isProject && (pathname === item.href || (item.href !== "/dashboard/projects" && Boolean(pathname?.startsWith(`${item.href}/`))));
     return <SidebarMenuItem key={item.href}><SidebarMenuButton asChild tooltip={item.name} isActive={active}><Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}><item.icon className="size-4" /><span>{item.name}</span></Link></SidebarMenuButton></SidebarMenuItem>;
@@ -64,7 +81,7 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
 
   return <Sidebar>
     <SidebarHeader className="gap-2 px-3 pb-3 pt-4">
-      <Link href="/dashboard" className="flex items-center gap-2 px-1 pb-2" onClick={() => setOpenMobile(false)} aria-label="Meldora home: all workspaces"><BrandLogo size="compact" markOnly /><span className="font-semibold text-foreground group-data-[collapsible=icon]:hidden">Meldora</span></Link>
+      <Link href="/dashboard" className="flex items-center gap-2 rounded-md px-1 pb-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setOpenMobile(false)} aria-label="Meldora home: all workspaces"><BrandLogo size="compact" markOnly /><span className="font-semibold text-foreground group-data-[collapsible=icon]:hidden">Meldora</span></Link>
       <DropdownMenu>
         <DropdownMenuTrigger asChild><button type="button" aria-label={`Switch workspace${workspaceName ? `: ${workspaceName}` : ""}`} disabled={switching} className="flex w-full min-w-0 items-center gap-2 rounded-md border border-sidebar-border px-2 py-2 text-left hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"><span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary">{workspaceName?.charAt(0).toUpperCase() || "W"}</span><span className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden"><span className="block truncate text-sm font-medium">{workspaceName || "Choose a workspace"}</span><span className="block text-xs text-muted-foreground">Workspace</span></span><ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" /></button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64"><DropdownMenuLabel>Workspaces</DropdownMenuLabel>{workspaces.map((item) => <DropdownMenuItem key={item.id} disabled={switching} onSelect={() => void switchWorkspace(item.id)}><span className="min-w-0 flex-1 truncate">{item.name}</span>{item.id === activeWorkspaceId && <Check aria-label="Current workspace" className="size-4" />}</DropdownMenuItem>)}<DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setCreateWorkspaceOpen(true)}><Plus /> Create workspace</DropdownMenuItem></DropdownMenuContent>
@@ -76,7 +93,32 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
         {isProject && <SidebarGroup>
           <SidebarGroupLabel className="text-muted-foreground">Selected project</SidebarGroupLabel>
           <SidebarGroupContent><SidebarMenu>
-            <SidebarMenuItem><div className="flex min-h-10 min-w-0 items-center gap-2 px-2 text-sm font-semibold" title={projectName}><FolderKanban aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{projectName || "Project"}</span></div>
+            <SidebarMenuItem>{projects.length > 0 && !isProjectChat ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label={`Switch project${projectName ? `: ${projectName}` : ""}`} disabled={switching} className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-md border border-sidebar-border px-2 py-1.5 text-left text-sm font-semibold hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring" title={projectName}>
+                    <FolderKanban aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{projectName || "Project"}</span>
+                    <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-60">
+                  <DropdownMenuLabel>Projects</DropdownMenuLabel>
+                  {projects.map((item) => (
+                    <DropdownMenuItem key={item.id} disabled={switching} onSelect={() => void switchProject(item.id)}>
+                      <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                      {item.id === activeProjectId && <Check aria-label="Current project" className="size-4" />}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/dashboard/projects" onClick={() => setOpenMobile(false)}>All projects</Link>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <div className="flex min-h-10 min-w-0 items-center gap-2 px-2 text-sm font-semibold" title={projectName}><FolderKanban aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{projectName || "Project"}</span></div>
+            )}
               <SidebarMenuSub aria-label={`Project navigation: ${projectName || "Project"}`} className="ml-4">
                 {canViewProjectWork && projectNavigation.map((item) => { const active = pathname === item.href || Boolean(pathname?.startsWith(`${item.href}/`)); return <SidebarMenuSubItem key={item.href}><SidebarMenuSubButton asChild isActive={active} className="h-9"><Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}><span>{item.name}</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>; })}
                 <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/dashboard/chat" && search?.get("scope") === "project"} className="h-9"><Link href="/dashboard/chat?scope=project" aria-current={pathname === "/dashboard/chat" && search?.get("scope") === "project" ? "page" : undefined} onClick={() => setOpenMobile(false)}><span>Chat</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>

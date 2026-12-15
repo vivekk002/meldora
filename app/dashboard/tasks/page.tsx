@@ -7,6 +7,7 @@ import { getActiveWorkspace } from "@/lib/active-workspace";
 import { getActiveProject, projectWorkScope } from "@/lib/active-project";
 import { canAccessProject } from "@/lib/project-authorization";
 import Link from "next/link";
+import { WorkPage, WorkPageHeader } from "@/components/dashboard/work-page";
 import { getWorkLinkContext } from "@/lib/work-link-context";
 import { WorkContextSwitch } from "@/components/dashboard/work-context-switch";
 import { Priority, TaskStatus } from "@prisma/client";
@@ -37,7 +38,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
 
   const project = await getActiveProject(session.user.id, membership.workspaceId);
   if (taskParam && target && (target.workspaceId !== membership.workspaceId || target.projectId !== project?.id)) return <WorkContextSwitch kind="task" id={taskParam} />;
-  if (!project) return <p className="text-sm text-muted-foreground">Choose an accessible project in <Link href="/dashboard/projects" className="underline">Projects</Link> before working with tasks.</p>;
+  if (!project) return <WorkPage className="max-w-4xl"><WorkPageHeader title="Tasks" description="Tasks are organized by project." /><p className="rounded-xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">Choose an accessible project in <Link href="/dashboard/projects" className="text-primary underline underline-offset-4">Projects</Link> before working with tasks.</p></WorkPage>;
   const canWrite = await canAccessProject(session.user.id, membership.workspaceId, project.id, "manage_tasks");
 
   const tasks = await prisma.task.findMany({
@@ -61,5 +62,5 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
     creator: { name: t.creator.name },
   }));
 
-  return <TasksClient initialTasks={serialized} selectedTaskId={taskParam} canWrite={canWrite} initialCreate={canWrite && params.new === "1"} page={page} hasMore={tasks.length > 50} initialPriority={priority} initialStatus={status} />;
+  return <TasksClient context={`${membership.workspace.name} / ${project.name}`} initialTasks={serialized} selectedTaskId={taskParam} canWrite={canWrite} initialCreate={canWrite && params.new === "1"} page={page} hasMore={tasks.length > 50} initialPriority={priority} initialStatus={status} />;
 }

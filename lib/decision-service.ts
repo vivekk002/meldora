@@ -15,7 +15,7 @@ const detail = {
   owner: { select: { id: true, name: true } },
   creator: { select: { id: true, name: true } },
   participants: { include: { user: { select: { id: true, name: true } } } },
-  links: { include: { task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } } },
+  links: { include: { task: { select: { id: true, title: true, status: true } }, document: { select: { id: true, title: true } } } },
   replacement: { select: { replacementId: true } },
 } satisfies Prisma.DecisionInclude;
 

@@ -11,11 +11,18 @@ import {
 } from "../ui/card";
 import { TaskItem } from "@/types/types";
 
-const PRIORITY_VARIANT: Record<string, "destructive" | "default" | "secondary" | "outline"> = {
+const PRIORITY_VARIANT: Record<string, "destructive" | "warning" | "secondary" | "outline"> = {
   URGENT: "destructive",
-  HIGH: "default",
+  HIGH: "warning",
   MEDIUM: "secondary",
   LOW: "outline",
+};
+
+const STATUS_VARIANT: Record<string, "success" | "warning" | "secondary" | "outline"> = {
+  COMPLETED: "success",
+  IN_REVIEW: "warning",
+  IN_PROGRESS: "secondary",
+  TODO: "outline",
 };
 
 export default function TaskCard({
@@ -32,31 +39,31 @@ export default function TaskCard({
       aria-label={`Open task: ${task.title}`}
       onClick={onClick}
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } }}
-      className="border rounded-lg p-4 shadow-sm hover:shadow-lg transition-shadow cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="min-w-0 cursor-pointer rounded-xl border transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
-      <CardHeader>
-        <CardTitle>{task.title}</CardTitle>
+      <CardHeader className="min-w-0">
+        <CardTitle className="min-w-0 break-words leading-snug">{task.title}</CardTitle>
       </CardHeader>
-      <CardContent>
-        <CardDescription>
+      <CardContent className="flex-1">
+        <CardDescription className="line-clamp-2 break-words text-pretty">
           {task.description ?? "No description"}
         </CardDescription>
       </CardContent>
-      <CardFooter className="flex justify-between items-center text-sm">
+      <CardFooter className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <div className="flex items-center text-muted-foreground">
-          <Calendar className="w-4 h-4 mr-2" />
-          <span>
+          <Calendar className="mr-2 size-4 shrink-0" aria-hidden="true" />
+          <span className="tabular-nums">
             {task.dueDate
               ? format(new Date(task.dueDate), "MMM d, yyyy")
               : "No due date"}
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={PRIORITY_VARIANT[task.priority] ?? "outline"}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={PRIORITY_VARIANT[task.priority] ?? "outline"} className="capitalize">
             {task.priority.toLowerCase()}
           </Badge>
-          <Badge variant={task.status === "COMPLETED" ? "default" : "outline"}>
-            {task.status.replace(/_/g, " ")}
+          <Badge variant={STATUS_VARIANT[task.status] ?? "outline"} className="capitalize">
+            {task.status.toLowerCase().replace(/_/g, " ")}
           </Badge>
         </div>
       </CardFooter>
