@@ -60,3 +60,5 @@ prisma/seed.ts
 
 /scripts
 /tests
+*.test.*
+*.spec.*
