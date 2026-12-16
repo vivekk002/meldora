@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LinkedRecordRow } from "@/components/dashboard/linked-record-row";
+import { trackFunnelEvent } from "@/lib/analytics";
 
 type Repository = { id: string; name: string; private: boolean; selected: boolean };
 type Installation = { id: string; account: string; repositories: Repository[] };
@@ -142,6 +143,7 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
     setBusy(`pull-${number}`); setDetailError("");
     try {
       await request("/api/v1/integrations/github/pull-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repositoryId, number, type: targetType, targetId }) });
+      trackFunnelEvent("activation_milestone", { kind: "github_pr" });
       setRefreshKey((value) => value + 1);
     } catch (err) { setDetailError(err instanceof Error ? err.message : "Unable to link pull request."); }
     finally { setBusy(""); }
@@ -154,14 +156,16 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
     setTab(tabs[next].id); tabRefs.current[next]?.focus();
   }
 
-  return <div className="mx-auto w-full max-w-6xl min-w-0 space-y-7">
-    {view !== "connected" && <Link href="/dashboard/github" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Connected repositories</Link>}
-    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
-      <div className="min-w-0"><p className="text-sm text-muted-foreground">GitHub</p><h1 className="mt-1 break-words text-balance text-3xl font-semibold">{view === "connected" ? "Connected repositories" : view === "add" ? "Add a repository" : repository?.name || "Repository details"}</h1><p className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground">{view === "connected" ? "Repositories connected to this workspace and accessible to your GitHub account." : view === "add" ? "Choose a repository to connect to this workspace." : "Explore repository activity and link pull requests to your work."}</p></div>
-      {view === "connected" && data?.authorized && data.isAdmin && <Button asChild><Link href="/dashboard/github/add"><Plus className="size-4" /> Add repository</Link></Button>}
-      {view === "detail" && repository && data?.isAdmin && <Button variant="outline" disabled={Boolean(busy)} onClick={() => void disconnect(repository)}>{busy === repository.id ? "Disconnecting..." : "Disconnect repository"}</Button>}
+  return <div className="flex w-full max-w-7xl min-w-0 flex-col gap-5">
+    {view !== "connected" && <Link href="/dashboard/github" className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Connected repositories</Link>}
+    <header className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0"><p className="text-xs font-medium text-muted-foreground">GitHub</p><h1 className="mt-0.5 break-words text-balance text-2xl font-semibold tracking-tight">{view === "connected" ? "Connected repositories" : view === "add" ? "Add a repository" : repository?.name || "Repository details"}</h1><p className="mt-1 max-w-2xl text-pretty text-sm text-muted-foreground">{view === "connected" ? "Repositories connected to this workspace and accessible to your GitHub account." : view === "add" ? "Choose a repository to connect to this workspace." : "Explore repository activity and link pull requests to your work."}</p></div>
+      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+        {view !== "detail" && <Button asChild size="sm" variant="ghost" className="h-9 text-xs text-muted-foreground"><Link href="/dashboard/github/guide">Setup guide</Link></Button>}
+        {view === "connected" && data?.authorized && data.isAdmin && <Button asChild size="sm" className="h-9"><Link href="/dashboard/github/add"><Plus className="size-4" /> Add repository</Link></Button>}
+        {view === "detail" && repository && data?.isAdmin && <Button size="sm" className="h-9" variant="outline" disabled={Boolean(busy)} onClick={() => void disconnect(repository)}>{busy === repository.id ? "Disconnecting..." : "Disconnect repository"}</Button>}
+      </div>
     </header>
-    {view !== "detail" && <p className="text-sm text-muted-foreground">Need help connecting GitHub? <Link href="/dashboard/github/guide" className="font-medium text-primary underline underline-offset-4">Read the installation guide</Link></p>}
     {authorizationError && <div role="alert" className="rounded-md border border-destructive/30 p-4 text-sm text-destructive">{authorizationError} <button type="button" onClick={() => void authorize()} disabled={Boolean(busy)} className="underline">Connect GitHub</button></div>}
     {error && <div role="alert" className="rounded-md border border-destructive/30 p-4 text-sm text-destructive">{error} <button type="button" onClick={() => void load()} className="underline">Try again</button>{!data && view === "connected" && <> <button type="button" onClick={() => void authorize()} disabled={Boolean(busy)} className="ml-2 underline">Reconnect GitHub</button> <button type="button" onClick={() => void disconnectAccount()} disabled={Boolean(busy)} className="ml-2 underline">Disconnect GitHub</button></>}</div>}
     {accountNotice && <p role="status" className="rounded-md border border-border p-4 text-sm">{accountNotice}{accountNotice.startsWith("Your GitHub account was disconnected") && <> <a href="https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps" target="_blank" rel="noreferrer" className="underline underline-offset-4">How to revoke authorization</a></>}</p>}

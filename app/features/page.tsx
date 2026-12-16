@@ -1,7 +1,7 @@
 import { CategoryListing } from "@/components/marketing/category-listing";
 import { marketingMetadata } from "@/lib/marketing-metadata";
 
-export const metadata = marketingMetadata("Features for Software Teams", "Explore Meldora’s tasks, project documents, decision log and context timeline for software teams.", "/features");
+export const metadata = marketingMetadata("Features for Software Teams", "Explore Meldora’s tasks, project documents, engineering decision log, and context timeline built to connect code changes with team reasoning.", "/features");
 
 export default function FeaturesPage() {
   return <CategoryListing label="Features" title="A workspace for the work and its context" description="Explore how Meldora helps software teams track tasks, document decisions and find the information behind a change." sections={[{ title: "Explore the features", items: [

@@ -1,6 +1,7 @@
 "use client";
 
 import { announceContextChange } from "@/lib/context-change";
+import { trackFunnelEvent } from "@/lib/analytics";
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; o
         setLoading(false);
         return;
       }
+      trackFunnelEvent("workspace_created");
       announceContextChange();
       window.location.assign("/dashboard/workspace");
     } catch {

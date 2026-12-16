@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 type Item = { id: string; title: string; type: "Task" | "Document" | "Decision"; href: string };
 type Response = { workspaceId: string | null; projectId: string | null; items: Item[] };
 
-export function ProjectSearch({ workspaceId, projectId }: { workspaceId?: string; projectId?: string }) {
+export function ProjectSearch({ workspaceId, projectId, projectName }: { workspaceId?: string; projectId?: string; projectName?: string }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -45,7 +45,7 @@ export function ProjectSearch({ workspaceId, projectId }: { workspaceId?: string
   return <form action="/dashboard/search" method="get" className="relative min-w-0 w-full max-w-sm" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setActive(-1); setResult(null); } }}>
     <div className="relative">
       <button type="submit" aria-label="Search current project" className="absolute inset-y-0 left-0 flex w-10 items-center justify-center rounded-l-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"><Search className="h-4 w-4" aria-hidden="true" /></button>
-      <Input type="search" name="q" placeholder="Search current project" aria-label="Search tasks, documents and decisions in the current project" minLength={2} maxLength={100} enterKeyHint="search" className="pl-10" value={query} role="combobox" aria-autocomplete="list" aria-expanded={visible && items.length > 0} aria-controls={visible && items.length > 0 ? `${id}-list` : undefined} aria-activedescendant={visible && active >= 0 && items[active] ? `${id}-item-${active}` : undefined} onFocus={() => { setResult(null); setOpen(true); }} onChange={event => { setQuery(event.target.value); setResult(null); setActive(-1); setOpen(true); }} onKeyDown={event => {
+      <Input type="search" name="q" placeholder={projectName ? `Search ${projectName}...` : "Search current project"} aria-label="Search tasks, documents and decisions in the current project" minLength={2} maxLength={100} enterKeyHint="search" className="h-9 pl-10 text-sm" value={query} role="combobox" aria-autocomplete="list" aria-expanded={visible && items.length > 0} aria-controls={visible && items.length > 0 ? `${id}-list` : undefined} aria-activedescendant={visible && active >= 0 && items[active] ? `${id}-item-${active}` : undefined} onFocus={() => { setResult(null); setOpen(true); }} onChange={event => { setQuery(event.target.value); setResult(null); setActive(-1); setOpen(true); }} onKeyDown={event => {
         if (event.key === "Escape") { event.preventDefault(); setOpen(false); setActive(-1); setResult(null); }
         else if (event.key === "ArrowDown" && items.length) { event.preventDefault(); setOpen(true); setActive(value => (value + 1) % items.length); }
         else if (event.key === "ArrowUp" && items.length) { event.preventDefault(); setOpen(true); setActive(value => value <= 0 ? items.length - 1 : value - 1); }

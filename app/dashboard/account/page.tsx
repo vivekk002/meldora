@@ -63,28 +63,38 @@ export default function AccountPage() {
   if (!isLoaded) return <p role="status">Loading account...</p>;
   if (!user) return <p>Your account is unavailable. <Link href="/login" className="text-primary underline underline-offset-4">Sign in again</Link> to continue.</p>;
   return (
-    <div className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-6">
-      <header className="border-b border-border pb-6">
-        <h1 className="text-balance text-3xl font-semibold">Manage account</h1>
-        <p className="mt-2 text-pretty text-sm text-muted-foreground">Your profile and sign-in details.</p>
+    <div className="flex w-full max-w-7xl min-w-0 flex-col gap-5">
+      <header className="border-b border-border pb-4">
+        <p className="text-xs font-medium text-muted-foreground">Account</p>
+        <h1 className="mt-0.5 text-balance text-2xl font-semibold tracking-tight text-foreground">Manage account</h1>
+        <p className="mt-1 text-pretty text-sm text-muted-foreground">Your profile and sign-in details.</p>
       </header>
-      <form action={updateName} className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
-        <div className="space-y-2"><label htmlFor="photo" className="text-sm font-medium">Profile photo</label><Input id="photo" type="file" accept="image/*" disabled={saving} onChange={updatePhoto} /></div>
-        <div className="space-y-2"><label htmlFor="firstName" className="text-sm font-medium">First name</label><Input id="firstName" name="firstName" defaultValue={user.firstName ?? ""} /></div>
-        <div className="space-y-2"><label htmlFor="lastName" className="text-sm font-medium">Last name</label><Input id="lastName" name="lastName" defaultValue={user.lastName ?? ""} /></div>
-        <div className="space-y-2"><span className="text-sm font-medium">Email</span><p className="text-sm text-muted-foreground">{user.primaryEmailAddress?.emailAddress}</p></div>
-        {message && <p role="status" className="text-sm">{message}</p>}
-        <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save changes"}</Button>
-      </form>
-      <EmailSettings />
-      <SessionSettings />
-      <ConnectedAccounts />
-      <form action={changePassword} className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
-        <h2 className="text-lg font-semibold">Password</h2>
-        {user.passwordEnabled && <div className="space-y-2"><label htmlFor="currentPassword" className="text-sm font-medium">Current password</label><Input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" required /></div>}
-        <div className="space-y-2"><label htmlFor="newPassword" className="text-sm font-medium">New password</label><Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={8} required /></div>
-        <Button type="submit" disabled={saving}>{user.passwordEnabled ? "Update password" : "Set password"}</Button>
-      </form>
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <form action={updateName} className="space-y-4 rounded-xl border border-border bg-card p-5">
+            <h2 className="text-base font-semibold">Profile</h2>
+            <div className="space-y-2"><label htmlFor="photo" className="text-sm font-medium">Profile photo</label><Input id="photo" type="file" accept="image/*" disabled={saving} onChange={updatePhoto} /></div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2"><label htmlFor="firstName" className="text-sm font-medium">First name</label><Input id="firstName" name="firstName" defaultValue={user.firstName ?? ""} /></div>
+              <div className="space-y-2"><label htmlFor="lastName" className="text-sm font-medium">Last name</label><Input id="lastName" name="lastName" defaultValue={user.lastName ?? ""} /></div>
+            </div>
+            <div className="space-y-1"><span className="text-sm font-medium">Email</span><p className="text-sm text-muted-foreground">{user.primaryEmailAddress?.emailAddress}</p></div>
+            {message && <p role="status" className="text-sm">{message}</p>}
+            <Button type="submit" size="sm" disabled={saving}>{saving ? "Saving..." : "Save changes"}</Button>
+          </form>
+          <form action={changePassword} className="space-y-4 rounded-xl border border-border bg-card p-5">
+            <h2 className="text-base font-semibold">Password</h2>
+            {user.passwordEnabled && <div className="space-y-2"><label htmlFor="currentPassword" className="text-sm font-medium">Current password</label><Input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" required /></div>}
+            <div className="space-y-2"><label htmlFor="newPassword" className="text-sm font-medium">New password</label><Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={8} required /></div>
+            <Button type="submit" size="sm" disabled={saving}>{user.passwordEnabled ? "Update password" : "Set password"}</Button>
+          </form>
+        </div>
+        <div className="flex min-w-0 flex-col gap-5">
+          <EmailSettings />
+          <SessionSettings />
+          <ConnectedAccounts />
+        </div>
+      </div>
     </div>
   );
 }

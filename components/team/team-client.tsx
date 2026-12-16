@@ -172,37 +172,30 @@ export default function TeamClient({
         title="Team"
         description="Manage workspace members, roles and invitation links."
         actions={isAdmin && (
-          <Button onClick={() => setInviteOpen(true)}>
+          <Button size="sm" className="h-9" onClick={() => setInviteOpen(true)}>
             <Plus className="size-4" /> Invite Member
           </Button>
         )}
       />
       {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
 
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(20rem,1fr)]">
       <Card>
-        <CardHeader className="border-b border-border pb-4">
-          <CardTitle className="tabular-nums">Members ({members.length})</CardTitle>
-          <p className="text-sm text-muted-foreground">Workspace roles set the overall access level; project roles determine access to individual projects.</p>
+        <CardHeader className="border-b border-border pb-3.5">
+          <CardTitle className="text-base font-semibold tabular-nums">Members ({members.length})</CardTitle>
+          <p className="text-xs text-muted-foreground">Workspace roles set the overall access level; project roles determine access to individual projects.</p>
         </CardHeader>
         <CardContent>
-          <div className="mb-4 rounded-lg border border-border bg-muted/30 p-4">
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              <li><strong className="text-foreground">Admin:</strong> manages workspace members and invitations and can access all projects.</li>
-              <li><strong className="text-foreground">Member:</strong> project access and actions depend on assigned project roles.</li>
-              <li><strong className="text-foreground">Viewer:</strong> can view allowed project work and chat, but project write permissions are not effective.</li>
-            </ul>
-            <p className="mt-2 text-xs text-muted-foreground">GitHub repository access is checked separately. Every workspace must retain at least one admin.</p>
-          </div>
-          <div className="divide-y divide-border">
+          <div className="divide-y divide-border/70">
             {members.map((member) => (
               <div
                 key={member.id}
-                className="flex flex-wrap items-center gap-3 py-3.5 last:pb-0 sm:flex-nowrap"
+                className="flex flex-wrap items-center gap-3 py-3 last:pb-0 lg:flex-nowrap"
               >
-                <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto">
-                <Avatar>
+                <div className="flex min-w-0 flex-1 basis-full items-center gap-3 lg:basis-auto">
+                <Avatar className="size-8">
                   <AvatarImage src={member.user.image ?? undefined} />
-                  <AvatarFallback>
+                  <AvatarFallback className="text-xs">
                     {(member.user.name ?? member.user.email)
                       .charAt(0)
                       .toUpperCase()}
@@ -218,7 +211,7 @@ export default function TeamClient({
                   </span>
                 </div>
                 </div>
-                <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">
+                <span className="hidden text-xs tabular-nums text-muted-foreground lg:block">
                   Joined {format(new Date(member.joinedAt), "MMM d, yyyy")}
                 </span>
                 {isAdmin ? (
@@ -226,7 +219,7 @@ export default function TeamClient({
                     value={member.role}
                     onValueChange={(role) => changeRole(member.id, role)}
                   >
-                    <SelectTrigger className="w-28" aria-label={`Role for ${member.user.name || member.user.email}`}>
+                    <SelectTrigger className="h-8 w-28" aria-label={`Role for ${member.user.name || member.user.email}`}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -244,6 +237,7 @@ export default function TeamClient({
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="size-8"
                     onClick={() => removeMember(member.id)}
                     aria-label="Remove member"
                   >
@@ -256,24 +250,36 @@ export default function TeamClient({
         </CardContent>
       </Card>
 
+      <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-20">
       {isAdmin && (
         <Card id="workspace-invitations">
-          <CardHeader className="border-b border-border pb-4">
-            <CardTitle>Workspace invitation links</CardTitle>
-            <p className="text-sm text-muted-foreground">Links created for {workspaceName}. Meldora does not send invitation emails; share each link with its intended recipient.</p>
+          <CardHeader className="border-b border-border pb-3.5">
+            <CardTitle className="text-base font-semibold">Workspace invitation links</CardTitle>
+            <p className="text-xs text-muted-foreground">Links created for {workspaceName}. Meldora does not send invitation emails; share each link with its intended recipient.</p>
           </CardHeader>
           <CardContent>
-            {invitations.length === 0 ? <p className="text-sm text-muted-foreground">No active or expired invitation links.</p> : <ul className="divide-y divide-border">
-              {invitations.map((inv) => <li key={inv.id} className="flex flex-wrap items-center gap-3 py-4 sm:flex-nowrap">
-                <div className="min-w-0 flex-1 basis-full sm:basis-auto"><p className="break-all text-sm font-medium">{inv.email}</p><p className="mt-1 text-xs tabular-nums text-muted-foreground"><span className="capitalize">{inv.role.toLowerCase()}</span> - {inv.isExpired ? "Expired on" : "Active - expires"} {new Date(inv.expiresAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })} UTC</p>{inv.isExpired && <p className="mt-1 text-xs text-muted-foreground">Create a new invitation if the person still needs access.</p>}</div>
-                {!inv.isExpired && inv.token && <><Button variant="outline" size="sm" aria-label={`Copy invitation link for ${inv.email}`} onClick={() => void copyActiveInvitation(inv)}>{copiedPath === `/invite/${inv.token}` ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copiedPath === `/invite/${inv.token}` ? "Copied" : "Copy link"}</Button><Button variant="ghost" size="icon" aria-label={`Revoke invitation for ${inv.email}`} onClick={() => { setRevokeError(""); setRevokeTarget(inv); }}><Trash2 className="h-4 w-4 text-destructive" /></Button></>}
+            {invitations.length === 0 ? <p className="text-xs text-muted-foreground">No active or expired invitation links.</p> : <ul className="divide-y divide-border/70">
+              {invitations.map((inv) => <li key={inv.id} className="flex flex-wrap items-center gap-3 py-3 last:pb-0 lg:flex-nowrap">
+                <div className="min-w-0 flex-1 basis-full lg:basis-auto"><p className="truncate text-sm font-medium">{inv.email}</p><p className="mt-0.5 text-xs tabular-nums text-muted-foreground"><span className="capitalize">{inv.role.toLowerCase()}</span> - {inv.isExpired ? "Expired on" : "Active - expires"} {new Date(inv.expiresAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })} UTC</p>{inv.isExpired && <p className="mt-1 text-xs text-muted-foreground">Create a new invitation if the person still needs access.</p>}</div>
+                {!inv.isExpired && inv.token && <div className="flex shrink-0 items-center gap-1"><Button variant="outline" size="sm" className="h-8" aria-label={`Copy invitation link for ${inv.email}`} onClick={() => void copyActiveInvitation(inv)}>{copiedPath === `/invite/${inv.token}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copiedPath === `/invite/${inv.token}` ? "Copied" : "Copy link"}</Button><Button variant="ghost" size="icon" className="size-8" aria-label={`Revoke invitation for ${inv.email}`} onClick={() => { setRevokeError(""); setRevokeTarget(inv); }}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>}
               </li>)}
             </ul>}
-            <p className="mt-4 text-xs leading-5 text-muted-foreground">Accepted and revoked invitations are removed from this list. Showing up to 100 recent links.</p>
+            <p className="mt-3.5 border-t border-border/60 pt-3 text-xs leading-5 text-muted-foreground">Accepted and revoked invitations are removed from this list. Showing up to 100 recent links.</p>
           </CardContent>
         </Card>
       )}
-      <p className="text-sm text-muted-foreground">Looking for invitations addressed to you? <Link href="/dashboard/invitations" className="text-primary underline underline-offset-4">View your invitations</Link>.</p>
+      <div className="rounded-xl border border-border bg-card p-4">
+        <h2 className="text-sm font-semibold text-foreground">Workspace role access</h2>
+        <ul className="mt-2.5 space-y-1.5 text-xs leading-5 text-muted-foreground">
+          <li><strong className="text-foreground">Admin:</strong> manages workspace members and invitations and can access all projects.</li>
+          <li><strong className="text-foreground">Member:</strong> project access and actions depend on assigned project roles.</li>
+          <li><strong className="text-foreground">Viewer:</strong> can view allowed project work and chat, but project write permissions are not effective.</li>
+        </ul>
+        <p className="mt-2.5 text-xs text-muted-foreground">GitHub repository access is checked separately. Every workspace must retain at least one admin.</p>
+        <p className="mt-3 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">Looking for invitations addressed to you? <Link href="/dashboard/invitations" className="font-medium text-primary underline underline-offset-4">View your invitations</Link>.</p>
+      </div>
+      </aside>
+      </div>
 
       <Dialog open={!!revokeTarget} onOpenChange={(open) => { if (!open && !revoking) setRevokeTarget(null); }}>
         <DialogContent>

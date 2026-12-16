@@ -6,12 +6,12 @@ export default function GitHubGuidePage() {
   const appSlug = process.env.GITHUB_APP_SLUG;
   const installUrl = appSlug ? `https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new` : null;
 
-  return <div className="mx-auto w-full max-w-6xl min-w-0 space-y-8">
-    <Link href="/dashboard/github" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Connected repositories</Link>
-    <header className="border-b border-border pb-6">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground"><Github className="size-4" /> GitHub setup guide</div>
-      <h1 className="mt-3 text-balance text-3xl font-semibold">Connect your repositories to Meldora</h1>
-      <p className="mt-3 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground">Follow these steps to connect your account, install the GitHub App and choose a repository for your workspace.</p>
+  return <div className="flex w-full max-w-7xl min-w-0 flex-col gap-5">
+    <Link href="/dashboard/github" className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Connected repositories</Link>
+    <header className="border-b border-border pb-4">
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Github className="size-4" /> GitHub setup guide</div>
+      <h1 className="mt-1 text-balance text-2xl font-semibold tracking-tight">Connect your repositories to Meldora</h1>
+      <p className="mt-1 max-w-2xl text-pretty text-sm text-muted-foreground">Follow these steps to connect your account, install the GitHub App and choose a repository for your workspace.</p>
     </header>
 
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_16rem]">
