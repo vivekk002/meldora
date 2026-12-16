@@ -44,11 +44,18 @@ function attachRealtime(server) {
     });
   }
 
-  async function publishChatChange(channelId) {
+  async function publishChatChange(channelId, messageId) {
     const peers = await io.in(`channel:${channelId}`).fetchSockets();
+    if (!peers.length) return;
+    const accessCache = new Map();
+    const canAccess = async (userId) => {
+      if (!accessCache.has(userId)) accessCache.set(userId, membership(userId, channelId));
+      return accessCache.get(userId);
+    };
+    const payload = messageId ? { messageId } : {};
     await Promise.all(peers.map(async (peer) => {
-      if (peer.data.expiresAt <= Date.now() || !await membership(peer.data.user.id, channelId)) peer.disconnect(true);
-      else peer.emit("message:changed", {});
+      if (peer.data.expiresAt <= Date.now() || !await canAccess(peer.data.user.id)) peer.disconnect(true);
+      else peer.emit("message:changed", payload);
     }));
   }
   globalThis.meldoraPublishChatChange = publishChatChange;
