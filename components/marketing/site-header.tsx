@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { TrackedCtaLink } from "@/components/marketing/tracked-cta-link";
 
 export function SiteHeader() {
   return (
@@ -35,7 +36,7 @@ export function SiteHeader() {
           </details>
           <ThemeToggle />
           <Button asChild variant="ghost" size="sm" className="hidden min-[400px]:inline-flex"><Link href="/login">Sign in</Link></Button>
-          <Button asChild size="sm"><Link href="/signup">Get started</Link></Button>
+          <Button asChild size="sm"><TrackedCtaLink href="/signup" location="site_header">Get started</TrackedCtaLink></Button>
         </nav>
       </div>
     </header>

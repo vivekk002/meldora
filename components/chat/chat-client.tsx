@@ -374,7 +374,7 @@ export default function ChatClient({
         <div className="p-3 border-b flex items-center gap-2">
           <Button type="button" variant="ghost" size="icon" className="sm:hidden" aria-label="Show channels" onClick={() => setShowChannels(true)}><Menu className="size-4" /></Button>
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{selectedChannel ? selectedChannel.isDefault ? (selectedChannel.projectId ? "Project chat" : "Workspace chat") : `# ${selectedChannel.name}` : "Select a conversation"}</p>{selectedChannel && <p className="mt-1 text-xs text-muted-foreground">{selectedChannel.projectId ? `Project: ${selectedChannel.projectName} - Visible to workspace admins and project members with chat access` : "Workspace chat - Visible to all workspace members"}</p>}</div>
-          {selectedId && !connected && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span aria-hidden="true" className="size-1.5 rounded-full bg-copper" />Connecting...</span>}
+          {selectedId && !connected && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span aria-hidden="true" className="size-1.5 rounded-full bg-copper" />Connecting to live chat...</span>}
         </div>
 
         <ScrollArea ref={scrollAreaRef} className="flex-1 min-h-0" onScrollCapture={(event) => {
@@ -463,7 +463,7 @@ export default function ChatClient({
             {selectedId && !connected && (
               <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-copper" />
-                Connecting to live chat — sending activates once connected.
+                Send activates as soon as live chat finishes connecting.
               </p>
             )}
             {attachment && <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-muted-foreground"><FileText className="size-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{attachment.kind === "document" ? "Document" : attachment.kind === "task" ? "Task" : "Decision"}: {attachment.title}</span><button type="button" aria-label="Remove attached item" onClick={() => { if (selectedId) setAttachments((current) => ({ ...current, [selectedId]: undefined })); }} className="rounded p-0.5 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"><X className="size-4" /></button></div>}

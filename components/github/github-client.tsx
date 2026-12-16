@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LinkedRecordRow } from "@/components/dashboard/linked-record-row";
+import { trackFunnelEvent } from "@/lib/analytics";
 
 type Repository = { id: string; name: string; private: boolean; selected: boolean };
 type Installation = { id: string; account: string; repositories: Repository[] };
@@ -142,6 +143,7 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
     setBusy(`pull-${number}`); setDetailError("");
     try {
       await request("/api/v1/integrations/github/pull-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repositoryId, number, type: targetType, targetId }) });
+      trackFunnelEvent("activation_milestone", { kind: "github_pr" });
       setRefreshKey((value) => value + 1);
     } catch (err) { setDetailError(err instanceof Error ? err.message : "Unable to link pull request."); }
     finally { setBusy(""); }

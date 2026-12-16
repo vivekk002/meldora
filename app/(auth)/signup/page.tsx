@@ -36,6 +36,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { registerSchema, type RegisterInput } from "@/lib/validation";
 import { SocialAuth } from "@/components/social-auth";
 import { safeSharedWorkPath, WORK_RETURN_STORAGE_KEY } from "@/lib/safe-work-return";
+import { trackFunnelEvent } from "@/lib/analytics";
 
 type FormValues = RegisterInput;
 
@@ -62,6 +63,7 @@ export default function RegisterPage() {
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
     setError("");
+    trackFunnelEvent("signup_started", { method: "email" });
 
     try {
       const result = await signUp.password({
@@ -101,6 +103,7 @@ export default function RegisterPage() {
     if (response.status < 200 || response.status >= 300) {
       throw new Error("Your account was created, but workspace setup failed. Please try again.");
     }
+    trackFunnelEvent("signup_completed", { role });
     let destination: string | null = null;
     try { destination = safeSharedWorkPath(sessionStorage.getItem(WORK_RETURN_STORAGE_KEY)); sessionStorage.removeItem(WORK_RETURN_STORAGE_KEY); } catch { /* Fall back to the workspace directory. */ }
     router.replace(destination || "/dashboard");
@@ -294,7 +297,18 @@ export default function RegisterPage() {
           {!needsEmailVerification && <SocialAuth role={form.watch("role") ?? "MEMBER"} />}
           <div id="clerk-captcha" />
         </CardContent>
-        <CardFooter className="flex justify-center">
+        <CardFooter className="flex flex-col items-center gap-3 text-center">
+          <p className="text-xs leading-5 text-muted-foreground">
+            By creating an account, you agree to our{" "}
+            <Link href="/terms" className="text-primary underline-offset-4 hover:underline">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="text-primary underline-offset-4 hover:underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
           <p className="text-sm text-muted-foreground">
             Already have an account?{" "}
             <Link

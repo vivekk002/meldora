@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WorkPage, WorkPageHeader, WorkPagination } from "@/components/dashboard/work-page";
 import { LinkedRecordRow } from "@/components/dashboard/linked-record-row";
+import { trackFunnelEvent } from "@/lib/analytics";
 
 type Option = { id: string; title: string; status?: string };
 type Member = { id: string; name: string | null; email: string };
@@ -70,6 +71,7 @@ export default function DecisionsClient(props: Props) {
     setBusy(true); setError("");
     try {
       const decision = await request("/api/v1/decisions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ownerId: props.currentUserId }) });
+      trackFunnelEvent("activation_milestone", { kind: "decision" });
       setNewEditId(decision.id);
       await loadList();
       await open(decision.id, true);

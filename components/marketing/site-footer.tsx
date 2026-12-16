@@ -12,7 +12,8 @@ const groups = [
   {
     title: "Learn",
     links: [
-      { href: "/guides", label: "Guides and templates" },
+      { href: "/guides", label: "Guides" },
+      { href: "/templates/decision-log", label: "Decision log template" },
       { href: "/blog", label: "Blog" },
       { href: "/resources", label: "All resources" },
       { href: "/faq", label: "Frequently asked questions" },
@@ -56,6 +57,14 @@ export function SiteFooter() {
             </div>
           ))}
         </nav>
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground">
+          <p>© {new Date().getFullYear()} Meldora. Built for connected engineering teams.</p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href="/privacy" className="rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">Privacy policy</Link>
+            <Link href="/terms" className="rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">Terms of service</Link>
+            <Link href="/security" className="rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">Security</Link>
+          </div>
+        </div>
       </div>
     </footer>
   );

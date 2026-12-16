@@ -9,5 +9,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const host = (await headers()).get("host");
   if (!isCanonicalHost(host)) return [];
   const site = getSiteUrl();
-  return ["/", "/about", "/faq", "/features", "/guides", "/blog", "/explore", "/features/decision-log", "/features/context-timeline", "/features/tasks", "/features/documents", "/integrations/github", "/guides/architecture-decision-record-template", "/guides/link-decisions-to-pull-requests", "/solutions/startup-teams", "/compare/github-projects", "/resources", ...resources.map(resourceUrl)].map((path) => ({ url: new URL(path, site).toString() }));
+  return ["/", "/about", "/privacy", "/terms", "/security", "/faq", "/features", "/guides", "/blog", "/explore", "/features/decision-log", "/features/context-timeline", "/features/tasks", "/features/documents", "/integrations/github", "/guides/architecture-decision-record-template", "/guides/link-decisions-to-pull-requests", "/templates/decision-log", "/solutions/startup-teams", "/compare/github-projects", "/resources", ...resources.map(resourceUrl)].map((path) => ({ url: new URL(path, site).toString() }));
 }

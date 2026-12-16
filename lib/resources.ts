@@ -11,7 +11,7 @@ export type Resource = {
 export const resources: Resource[] = [
   {
     slug: "how-meldora-works", type: "guide", title: "How Meldora Works: A Guide to Your Workspace",
-    description: "Learn how to bring tasks, decisions, documents, chat and GitHub work together in a Meldora workspace.",
+    description: "Step-by-step guide to creating a Meldora workspace, inviting teammates, recording engineering decisions, and linking tasks and GitHub pull requests.",
     sections: [
       { title: "Start with a workspace", paragraphs: ["A workspace is a shared place for a team’s tasks, documents, decisions and conversations. Create a workspace, then invite teammates using an invitation link. An admin can choose a role for each invitee.", "If you belong to more than one workspace, use the workspace selector to switch between them. The pages you see are scoped to the active workspace and your access."] },
       { title: "Record a decision and connect the work", paragraphs: ["Create a task for work that needs attention. Add a document for requirements or background, and record a decision when the team needs to remember the question, alternatives and rationale.", "Link the document and decision to the task where they are relevant. Each item remains available as its own workspace record."] },
@@ -66,7 +66,7 @@ export const resources: Resource[] = [
   },
   {
     slug: "invitations-roles-notifications", type: "guide", title: "Invitations, Roles and Notifications in Meldora",
-    description: "Learn how workspace invitations, admin, member and viewer roles, and activity notifications work in Meldora.",
+    description: "Understand workspace invitations, Admin, Member, and Viewer permissions, project-level access roles, and unread notifications in Meldora.",
     sections: [
       { title: "Invite a teammate", paragraphs: ["A workspace admin can create an invitation for an email address and choose a role, then share the invitation link. The invitee must sign in with the matching verified primary email to accept it.", "Invitations expire and can be revoked by an admin. Each invitation is consumed when accepted."] },
       { title: "Understand workspace roles", paragraphs: ["Admins manage workspace members and repository connections. Members can read and contribute to workspace work. Viewers have read-only access to supported workspace resources.", "Editing or deleting a document additionally requires its author or a workspace admin with write access. A workspace must keep at least one admin."] },
@@ -77,7 +77,7 @@ export const resources: Resource[] = [
   },
   {
     slug: "chat-and-share-documents", type: "guide", title: "How to Use Chat and Share Documents in Meldora",
-    description: "Use public workspace channels, send messages and share links to workspace documents in Meldora chat.",
+    description: "Use workspace and project chat channels in Meldora to discuss work, load older messages, and share permission-checked document, task, and decision links.",
     sections: [
       { title: "Open a channel", paragraphs: ["Open Chat in your active workspace and choose a public channel. Workspace members with write access can create channels and send messages; viewers can read public-channel messages.", "The channel view loads recent messages and offers a control to load older history. Drafts are kept separately while you move between channels in the current session."] },
       { title: "Send a message and share a document", paragraphs: ["Write a message in the selected channel. Use the document picker to attach a link to a workspace document, then send the message. A teammate can open the document if they have workspace access.", "The attachment is a link to the existing workspace document, not a separate uploaded file. Messages and document access are scoped to the workspace."] },
@@ -95,7 +95,7 @@ export const resources: Resource[] = [
       { title: "Keep the log connected", paragraphs: ["Link a record to the task, design document and pull request that implement or explain it. If the choice changes, keep the earlier reasoning and link to the replacement decision.", "Your team can keep a log in a repository, documentation system or workspace. The important part is that people can find and maintain it."] },
       { title: "Example of a useful entry", paragraphs: ["Question: Where should uploaded files be stored for the first release? Context: the team expects small files and wants a manageable initial deployment. Alternatives: database storage and a separate object storage service.", "Outcome and rationale: the team chooses database storage for the initial release to reduce setup, accepting that database size will grow. Follow-up: monitor growth and revisit the approach when operational needs change. This is a fictional example, not a recommendation for every deployment.", "A future reader can now see the constraint, the rejected alternative and the cost of the choice. Link the implementation task and any supporting design document so the record leads to evidence."] },
       { title: "Make the habit sustainable", paragraphs: ["Agree which decisions deserve an entry and keep the format short enough to use during normal work. Review the record with the people involved before treating the choice as decided.", "When new evidence changes the outcome, add a replacement decision and make the relationship clear. Preserve the original reasoning as historical context instead of presenting the new choice as if it had always been the plan."] },
-    ], related: [{ href: "/guides/architecture-decision-record-template", label: "Use the ADR template" }, { href: "/features/decision-log", label: "Explore Meldora’s decision log" }],
+    ], related: [{ href: "/templates/decision-log", label: "Copy the engineering decision log template" }, { href: "/guides/architecture-decision-record-template", label: "Use the ADR template" }, { href: "/guides/link-decisions-to-pull-requests", label: "Link decisions to pull requests" }, { href: "/features/decision-log", label: "Explore Meldora’s decision log" }],
   },
   {
     slug: "project-context-for-new-teammates", type: "blog", title: "How to Preserve Project Context for New Teammates",
@@ -110,7 +110,7 @@ export const resources: Resource[] = [
   },
   {
     slug: "technical-decisions-to-implementation", type: "blog", title: "From Technical Decision to Implementation",
-    description: "Learn a practical workflow for connecting technical decisions to tasks, documentation and pull requests.",
+    description: "A practical engineering workflow for connecting technical decisions, alternatives, and rationale to implementation tasks, specs, and pull requests.",
     sections: [
       { title: "Begin with the decision", paragraphs: ["When a team chooses an approach, write down the problem, constraints, alternatives and reasoning. This gives reviewers and future teammates a reference for the intended outcome.", "A decision record can be brief. The goal is enough context to understand the choice and its trade-offs."] },
       { title: "Break the decision into work", paragraphs: ["Create tasks for the implementation and link the supporting documents. Make the expected outcome clear so the team can see how the work relates to the decision.", "Use task status and priority to keep the work visible as it progresses. Update the decision when new information changes the direction."] },

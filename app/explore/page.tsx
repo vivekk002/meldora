@@ -1,7 +1,7 @@
 import { CategoryListing } from "@/components/marketing/category-listing";
 import { marketingMetadata } from "@/lib/marketing-metadata";
 
-export const metadata = marketingMetadata("Solutions, Integrations and Comparisons", "Explore Meldora for startup teams, its GitHub integration and how it compares with GitHub Projects.", "/explore");
+export const metadata = marketingMetadata("Solutions, Integrations and Comparisons", "Explore Meldora for startup engineering teams, see how our read-only GitHub integration works, and compare Meldora alongside GitHub Projects.", "/explore");
 
 export default function ExplorePage() {
   return <CategoryListing label="Explore" title="See how Meldora fits your team" description="Learn about connected tools, ways to use Meldora and how it compares with other approaches." sections={[
