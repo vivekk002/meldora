@@ -31,6 +31,7 @@ interface MessageItem {
   id: string;
   content: string;
   createdAt: string;
+  pending?: boolean;
   author: { id: string; name: string | null; image: string | null };
   document: { id: string; title: string } | null;
   work: { id: string; title: string; kind: "task" | "decision" } | null;
@@ -64,7 +65,8 @@ export default function ChatClient({
   const [error, setError] = useState("");
   const [navigationError, setNavigationError] = useState("");
   const [switchingContext, setSwitchingContext] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [inFlightSends, setInFlightSends] = useState(0);
+  const sending = inFlightSends > 0;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [attachments, setAttachments] = useState<Record<string, Attachment | undefined>>({});
   const attachment = selectedId ? attachments[selectedId] : undefined;
@@ -77,7 +79,9 @@ export default function ChatClient({
     element.style.height = "auto";
     element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
   }, [input, selectedId]);
-  const [connected, setConnected] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [channelJoined, setChannelJoined] = useState(false);
+  const connected = socketConnected && channelJoined;
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
@@ -85,6 +89,8 @@ export default function ChatClient({
   const [olderMessagesError, setOlderMessagesError] = useState("");
   const [showChannels, setShowChannels] = useState(!selectedId);
   const socketRef = useRef<Socket | null>(null);
+  const loadChannelRef = useRef<((channelId: string, incremental?: boolean) => Promise<void>) | undefined>(undefined);
+  const joinGenerationRef = useRef(0);
   const { getToken } = useAuth();
   const lastTypingRef = useRef(0);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -114,7 +120,84 @@ export default function ChatClient({
       .catch(() => { if (selectedRef.current === channelId && !readBoundary.current) readBoundary.current = boundary; });
   }, []);
 
-  // Reconcile durable message history on connection and after change events.
+  const joinChannel = useCallback((socket: Socket | null, channelId: string | null, reloadOnJoin: boolean) => {
+    if (!socket?.connected || !channelId) return;
+    const joinVersion = ++joinGenerationRef.current;
+    socket.emit("join", channelId, (result: { ok: boolean }) => {
+      if (selectedRef.current !== channelId || joinVersion !== joinGenerationRef.current) return;
+      if (!result.ok) {
+        setMessages([]);
+        setLoadError("This channel is no longer available.");
+        setLoadingMessages(false);
+        setChannelJoined(false);
+        socket.disconnect();
+        return;
+      }
+      setChannelJoined(true);
+      if (reloadOnJoin) void loadChannelRef.current?.(channelId, true);
+    });
+  }, []);
+
+  // Maintain one authenticated Socket.IO connection across channel switches.
+  useEffect(() => {
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const typingNames = new Map<string, string>();
+    const socket = io(window.location.origin, {
+      transports: ["websocket"],
+      auth: (callback) => { void getToken().then((token) => callback({ token })).catch(() => callback({ token: null })); },
+    });
+    socketRef.current = socket;
+
+    socket.on("connect", () => {
+      if (cancelled) return;
+      setSocketConnected(true);
+      joinChannel(socket, selectedRef.current, true);
+    });
+
+    socket.on("message:changed", (event?: { messageId?: string }) => {
+      const channelId = selectedRef.current;
+      if (!channelId) return;
+      if (event?.messageId && messagesRef.current.some((message) => !message.pending && message.id === event.messageId)) return;
+      void loadChannelRef.current?.(channelId, true);
+    });
+
+    socket.on("typing", (event: { userId: string; name: string; active: boolean }) => {
+      const timer = typingTimers.get(event.userId);
+      if (timer) clearTimeout(timer);
+      if (event.active) {
+        typingNames.set(event.userId, event.name);
+        typingTimers.set(event.userId, setTimeout(() => { typingNames.delete(event.userId); setTypingUsers([...typingNames.values()]); }, 6000));
+      } else typingNames.delete(event.userId);
+      setTypingUsers([...typingNames.values()]);
+    });
+
+    socket.on("disconnect", (reason) => {
+      setSocketConnected(false);
+      setChannelJoined(false);
+      setTypingUsers([]);
+      if (!cancelled && reason === "io server disconnect") socket.connect();
+    });
+
+    socket.on("connect_error", () => {
+      if (!cancelled) {
+        setSocketConnected(false);
+        setChannelJoined(false);
+        if (!socket.active) retryTimer = setTimeout(() => socket.connect(), 5000);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      typingTimers.forEach(clearTimeout);
+      socket.disconnect();
+      if (socketRef.current === socket) socketRef.current = null;
+    };
+  }, [getToken, joinChannel]);
+
+  // Reconcile durable message history and join room on channel change.
   useEffect(() => {
     selectedRef.current = selectedId;
     setMessages([]);
@@ -128,20 +211,27 @@ export default function ChatClient({
     messagesRef.current = [];
     readBoundary.current = null;
     previousScrollRef.current = null;
-    setConnected(false);
-    stickToBottom.current = true;
+    setChannelJoined(false);
+    setTypingUsers([]);
+    lastTypingRef.current = 0;
     setLoadingMessages(Boolean(selectedId));
     if (!selectedId) return;
+
     let cancelled = false;
     const controller = new AbortController();
     let requestVersion = 0;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
-    const typingNames = new Map<string, string>();
-    const load = async () => {
+
+    const load = async (channelId = selectedId, incremental = false) => {
       const version = ++requestVersion;
+      const confirmed = messagesRef.current.filter((message) => !message.pending);
+      const lastConfirmed = confirmed.at(-1);
+      const useAfter = incremental && historyLoadedRef.current && Boolean(lastConfirmed);
+      const url = useAfter
+        ? `/api/v1/channels/${encodeURIComponent(channelId)}/messages?after=${encodeURIComponent(lastConfirmed!.id)}`
+        : `/api/v1/channels/${encodeURIComponent(channelId)}/messages`;
+
       try {
-        const res = await fetch(`/api/v1/channels/${encodeURIComponent(selectedId)}/messages`, { cache: "no-store", signal: controller.signal });
+        const res = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (cancelled) return;
         if (res.status === 401 || res.status === 404) {
           setMessages([]);
@@ -150,22 +240,49 @@ export default function ChatClient({
           return;
         }
         if (!res.ok) throw new Error();
+
         let data: MessageItem[] = await res.json();
-        let pageHasMore = res.headers.get("X-Messages-Has-More") === "true";
-        if (historyLoadedRef.current && messagesRef.current.length && data.length) {
-          const known = new Set(messagesRef.current.map((message) => message.id));
-          const reconciled = await fillChatHistoryGap(data, pageHasMore, known, async (before) => {
-            const olderResponse = await fetch(`/api/v1/channels/${encodeURIComponent(selectedId)}/messages?before=${encodeURIComponent(before)}`, { cache: "no-store", signal: controller.signal });
+        const headerHasMore = res.headers.get("X-Messages-Has-More") === "true";
+
+        if (useAfter && headerHasMore) {
+          const fullRes = await fetch(`/api/v1/channels/${encodeURIComponent(channelId)}/messages`, { cache: "no-store", signal: controller.signal });
+          if (cancelled) return;
+          if (!fullRes.ok) throw new Error();
+          data = await fullRes.json();
+          const fullHasMore = fullRes.headers.get("X-Messages-Has-More") === "true";
+          if (messagesRef.current.length && data.length) {
+            const known = new Set(confirmed.map((message) => message.id));
+            const reconciled = await fillChatHistoryGap(data, fullHasMore, known, async (before) => {
+              const olderResponse = await fetch(`/api/v1/channels/${encodeURIComponent(channelId)}/messages?before=${encodeURIComponent(before)}`, { cache: "no-store", signal: controller.signal });
+              if (!olderResponse.ok) throw new Error("Could not reconcile messages");
+              return { items: await olderResponse.json() as MessageItem[], hasMore: olderResponse.headers.get("X-Messages-Has-More") === "true" };
+            });
+            data = reconciled.items;
+          }
+        } else if (!useAfter && historyLoadedRef.current && confirmed.length && data.length) {
+          const known = new Set(confirmed.map((message) => message.id));
+          const reconciled = await fillChatHistoryGap(data, headerHasMore, known, async (before) => {
+            const olderResponse = await fetch(`/api/v1/channels/${encodeURIComponent(channelId)}/messages?before=${encodeURIComponent(before)}`, { cache: "no-store", signal: controller.signal });
             if (!olderResponse.ok) throw new Error("Could not reconcile messages");
             return { items: await olderResponse.json() as MessageItem[], hasMore: olderResponse.headers.get("X-Messages-Has-More") === "true" };
           });
           data = reconciled.items;
-          pageHasMore = reconciled.hasMore;
         }
+
         if (!cancelled && version === requestVersion) {
-          if (!historyLoadedRef.current) { hasOlderRef.current = res.headers.get("X-Messages-Has-More") === "true"; setHasOlderMessages(hasOlderRef.current); }
+          const initialLoad = !historyLoadedRef.current;
+          if (initialLoad) {
+            hasOlderRef.current = headerHasMore;
+            setHasOlderMessages(headerHasMore);
+            historyLoadedRef.current = true;
+          }
           setMessages((previous) => {
-            if (!historyLoadedRef.current) return JSON.stringify(previous) === JSON.stringify(data) ? previous : data;
+            if (initialLoad) {
+              const pending = previous.filter((message) => message.pending);
+              const merged = [...data, ...pending.filter((item) => !data.some((confirmedItem) => confirmedItem.id === item.id))];
+              return JSON.stringify(previous) === JSON.stringify(merged) ? previous : merged;
+            }
+            if (!data.length) return previous;
             const merged = new Map(previous.map((message) => [message.id, message]));
             data.forEach((message) => merged.set(message.id, message));
             return [...merged.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -176,62 +293,30 @@ export default function ChatClient({
           const since = res.headers.get("X-Messages-Unread-Since");
           if (through && since) {
             readBoundary.current = { through, since };
-            const oldest = historyLoadedRef.current && messagesRef.current[0] && (!data[0] || messagesRef.current[0].createdAt < data[0].createdAt) ? messagesRef.current[0] : data[0];
-            markReadWhenCovered(selectedId, oldest, historyLoadedRef.current ? hasOlderRef.current : pageHasMore);
+            const oldest = messagesRef.current.find((m) => !m.pending) ?? data[0];
+            markReadWhenCovered(channelId, oldest, hasOlderRef.current);
           }
         }
       } catch {
-        if (!cancelled && version === requestVersion) { setLoadError("Unable to load messages. Reconnect or choose the channel again."); setLoadingMessages(false); }
+        if (!cancelled && version === requestVersion) {
+          setLoadError("Unable to load messages. Reconnect or choose the channel again.");
+          setLoadingMessages(false);
+        }
       }
     };
-    void load();
-    const reconciliationTimer = setInterval(() => void load(), 15000);
-    setTypingUsers([]);
-    lastTypingRef.current = 0;
-    const socket = io(window.location.origin, {
-      transports: ["websocket"],
-      auth: (callback) => { void getToken().then((token) => callback({ token })).catch(() => callback({ token: null })); },
-    });
-    socketRef.current = socket;
-    socket.on("connect", () => {
-      socket.emit("join", selectedId, (result: { ok: boolean }) => {
-        if (cancelled) return;
-        if (!result.ok) { setMessages([]); setLoadError("This channel is no longer available."); setLoadingMessages(false); socket.disconnect(); return; }
-        setConnected(true);
-        void load();
-      });
-    });
-    socket.on("message:changed", () => void load());
-    socket.on("typing", (event: { userId: string; name: string; active: boolean }) => {
-      const timer = typingTimers.get(event.userId);
-      if (timer) clearTimeout(timer);
-      if (event.active) {
-        typingNames.set(event.userId, event.name);
-        typingTimers.set(event.userId, setTimeout(() => { typingNames.delete(event.userId); setTypingUsers([...typingNames.values()]); }, 6000));
-      } else typingNames.delete(event.userId);
-      setTypingUsers([...typingNames.values()]);
-    });
-    socket.on("disconnect", (reason) => {
-      setConnected(false);
-      setTypingUsers([]);
-      if (!cancelled && reason === "io server disconnect") socket.connect();
-    });
-    socket.on("connect_error", () => {
-      if (!cancelled) {
-        setConnected(false);
-        if (!socket.active) retryTimer = setTimeout(() => socket.connect(), 5000);
-      }
-    });
+
+    loadChannelRef.current = load;
+    void load(selectedId, false);
+    joinChannel(socketRef.current, selectedId, false);
+    const reconciliationTimer = setInterval(() => void load(selectedId, true), 15000);
+
     return () => {
       cancelled = true;
       controller.abort();
-      if (retryTimer) clearTimeout(retryTimer);
       clearInterval(reconciliationTimer);
-      typingTimers.forEach(clearTimeout);
-      socket.disconnect();
-      if (socketRef.current === socket) socketRef.current = null;
+      if (loadChannelRef.current === load) loadChannelRef.current = undefined;
     };
-  }, [selectedId, getToken, markReadWhenCovered]);
+  }, [selectedId, joinChannel, markReadWhenCovered]);
 
   function updateInput(value: string) {
     if (!selectedId || !canWrite) return;
@@ -279,7 +364,7 @@ export default function ChatClient({
     if (sending) return;
     if (id === selectedId) { setShowChannels(false); return; }
     selectedRef.current = id;
-    setConnected(false);
+    setChannelJoined(false);
     setSelectedId(id);
     setShowChannels(false);
   };
@@ -314,34 +399,70 @@ export default function ChatClient({
   };
 
   const send = useCallback(async () => {
-    if (!canWrite || !selectedId || (!input.trim() && !attachment) || sending || !connected) return;
+    if (!canWrite || !selectedId || (!input.trim() && !attachment) || !connected) return;
+    const channelId = selectedId;
     const content = input.trim();
+    const pendingAttachment = attachment;
     const sendingSocket = socketRef.current;
-    setSending(true);
+    const tempId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const cachedAuthor = messagesRef.current.find((item) => item.author.id === currentUserId)?.author ?? { id: currentUserId, name: "You", image: null };
+    const optimisticMessage: MessageItem = {
+      id: tempId,
+      content,
+      createdAt: new Date().toISOString(),
+      pending: true,
+      author: cachedAuthor,
+      document: pendingAttachment?.kind === "document" ? { id: pendingAttachment.id, title: pendingAttachment.title } : null,
+      work: pendingAttachment && pendingAttachment.kind !== "document" ? { id: pendingAttachment.id, title: pendingAttachment.title, kind: pendingAttachment.kind } : null,
+    };
+
+    sendingSocket?.emit("typing", false);
+    lastTypingRef.current = 0;
+    stickToBottom.current = true;
+    setDrafts((current) => current[channelId]?.trim() === content ? { ...current, [channelId]: "" } : current);
+    setAttachments((current) => current[channelId]?.id === pendingAttachment?.id && current[channelId]?.kind === pendingAttachment?.kind ? { ...current, [channelId]: undefined } : current);
+    setMessages((current) => [...current, optimisticMessage]);
+    setInFlightSends((count) => count + 1);
     setError("");
     try {
-    const res = await fetch(`/api/v1/channels/${selectedId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, ...(attachment ? { [`${attachment.kind}Id`]: attachment.id } : {}) }),
-    });
+      const res = await fetch(`/api/v1/channels/${channelId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, ...(pendingAttachment ? { [`${pendingAttachment.kind}Id`]: pendingAttachment.id } : {}) }),
+      });
 
-    if (res.ok) {
-      const message: MessageItem = await res.json();
-      sendingSocket?.emit("typing", false);
-      lastTypingRef.current = 0;
-      setDrafts((current) => current[selectedId]?.trim() === content ? { ...current, [selectedId]: "" } : current);
-      setAttachments((current) => current[selectedId]?.id === attachment?.id && current[selectedId]?.kind === attachment?.kind ? { ...current, [selectedId]: undefined } : current);
-      if (selectedRef.current === selectedId) setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
-    } else if (res.status === 403 || res.status === 404) {
-      const body = await res.json().catch(() => null);
-      setError(body?.error || "You can’t send messages in this channel.");
-    } else {
+      if (res.ok) {
+        const message: MessageItem = await res.json();
+        if (selectedRef.current === channelId) {
+          setMessages((current) => {
+            const withoutTemp = current.filter((item) => item.id !== tempId);
+            return withoutTemp.some((item) => item.id === message.id) ? withoutTemp : [...withoutTemp, message];
+          });
+        }
+      } else {
+        if (selectedRef.current === channelId) {
+          setMessages((current) => current.filter((item) => item.id !== tempId));
+          setDrafts((current) => current[channelId] ? current : { ...current, [channelId]: content });
+          if (pendingAttachment) setAttachments((current) => current[channelId] ? current : { ...current, [channelId]: pendingAttachment });
+        }
+        if (res.status === 403 || res.status === 404) {
+          const body = await res.json().catch(() => null);
+          setError(body?.error || "You can’t send messages in this channel.");
+        } else {
+          setError("Message could not be sent. Please try again.");
+        }
+      }
+    } catch {
+      if (selectedRef.current === channelId) {
+        setMessages((current) => current.filter((item) => item.id !== tempId));
+        setDrafts((current) => current[channelId] ? current : { ...current, [channelId]: content });
+        if (pendingAttachment) setAttachments((current) => current[channelId] ? current : { ...current, [channelId]: pendingAttachment });
+      }
       setError("Message could not be sent. Please try again.");
+    } finally {
+      setInFlightSends((count) => Math.max(0, count - 1));
     }
-    } catch { setError("Message could not be sent. Please try again."); }
-    finally { setSending(false); }
-  }, [selectedId, input, sending, connected, canWrite, attachment]);
+  }, [selectedId, input, connected, canWrite, attachment, currentUserId]);
 
 
   return (
@@ -416,7 +537,7 @@ export default function ChatClient({
                         </Badge>
                       )}
                       <span className="text-xs tabular-nums text-muted-foreground">
-                        {format(new Date(m.createdAt), "MMM d, h:mm a")}
+                        {m.pending ? "Sending..." : format(new Date(m.createdAt), "MMM d, h:mm a")}
                       </span>
                     </div>
                     {m.content && (
@@ -484,7 +605,7 @@ export default function ChatClient({
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
                 }}
               />
-              <Button onClick={send} disabled={(!input.trim() && !attachment) || sending || !connected} aria-label="Send message">
+              <Button onClick={send} disabled={(!input.trim() && !attachment) || !connected} aria-label="Send message">
                 <Send className="h-4 w-4" />
               </Button>
             </div>

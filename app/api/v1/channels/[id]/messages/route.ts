@@ -31,27 +31,33 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (!channel) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
 
     const before = req.nextUrl.searchParams.get("before");
+    const after = !before ? req.nextUrl.searchParams.get("after") : null;
     if (before) {
       const cursor = await prisma.message.findFirst({ where: { id: before, channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } }, select: { id: true } });
       if (!cursor) return NextResponse.json({ error: "Message cursor not found" }, { status: 400 });
+    } else if (after) {
+      const cursor = await prisma.message.findFirst({ where: { id: after, channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } }, select: { id: true } });
+      if (!cursor) return NextResponse.json({ error: "Message cursor not found" }, { status: 400 });
     }
-    const [{ readThrough }] = await prisma.$queryRaw<{ readThrough: Date }[]>`SELECT clock_timestamp() AS "readThrough"`;
-    const unread = await prisma.$queryRaw<{ createdAt: Date }[]>`SELECT "createdAt" FROM "AppNotification" WHERE "recipientId" = ${session.user.id} AND "workspaceId" = ${active.workspaceId} AND "channelId" = ${id} AND "type" = 'CHAT_MESSAGE' AND "readAt" IS NULL LIMIT 1`;
-    const page = await prisma.message.findMany({
-      where: { channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: MESSAGE_PAGE_SIZE + 1,
-      ...(before ? { cursor: { id: before }, skip: 1 } : {}),
-      include: {
-        author: { select: { id: true, name: true, image: true } },
-      },
-    });
+    const [[{ readThrough }], unread, page] = await Promise.all([
+      prisma.$queryRaw<{ readThrough: Date }[]>`SELECT clock_timestamp() AS "readThrough"`,
+      prisma.$queryRaw<{ createdAt: Date }[]>`SELECT "createdAt" FROM "AppNotification" WHERE "recipientId" = ${session.user.id} AND "workspaceId" = ${active.workspaceId} AND "channelId" = ${id} AND "type" = 'CHAT_MESSAGE' AND "readAt" IS NULL LIMIT 1`,
+      prisma.message.findMany({
+        where: { channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } },
+        orderBy: after ? [{ createdAt: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],
+        take: MESSAGE_PAGE_SIZE + 1,
+        ...(before ? { cursor: { id: before }, skip: 1 } : after ? { cursor: { id: after }, skip: 1 } : {}),
+        include: {
+          author: { select: { id: true, name: true, image: true } },
+        },
+      }),
+    ]);
 
     const hasMore = page.length > MESSAGE_PAGE_SIZE;
-    const messages = page.slice(0, MESSAGE_PAGE_SIZE).reverse();
-    const documents = messages.length ? await prisma.$queryRaw<{ messageId: string; id: string; title: string }[]>`SELECT md."messageId", d."id", d."title" FROM "MessageDocument" md JOIN "Message" msg ON msg."id" = md."messageId" JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = md."workspaceId" JOIN "Document" d ON d."id" = md."documentId" AND d."workspaceId" = md."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" LEFT JOIN "ProjectMember" pm ON pm."projectId" = d."projectId" AND pm."workspaceId" = d."workspaceId" AND pm."userId" = m."userId" LEFT JOIN "ProjectRole" pr ON pr."id" = pm."roleId" AND pr."projectId" = pm."projectId" AND pr."workspaceId" = pm."workspaceId" WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND c."isPrivate" = false AND m."userId" = ${session.user.id} AND (m."role" = 'ADMIN' OR 'view_work' = ANY(pr."permissions")) AND md."messageId" IN (${Prisma.join(messages.map((message) => message.id))})` : [];
-    const byMessage = new Map(documents.map((item) => [item.messageId, { id: item.id, title: item.title }]));
-    const work = messages.length ? await prisma.$queryRaw<{ messageId: string; id: string; title: string; kind: "task" | "decision" }[]>`
+    const messages = after ? page.slice(0, MESSAGE_PAGE_SIZE) : page.slice(0, MESSAGE_PAGE_SIZE).reverse();
+    const [documents, work] = messages.length ? await Promise.all([
+      prisma.$queryRaw<{ messageId: string; id: string; title: string }[]>`SELECT md."messageId", d."id", d."title" FROM "MessageDocument" md JOIN "Message" msg ON msg."id" = md."messageId" JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = md."workspaceId" JOIN "Document" d ON d."id" = md."documentId" AND d."workspaceId" = md."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" LEFT JOIN "ProjectMember" pm ON pm."projectId" = d."projectId" AND pm."workspaceId" = d."workspaceId" AND pm."userId" = m."userId" LEFT JOIN "ProjectRole" pr ON pr."id" = pm."roleId" AND pr."projectId" = pm."projectId" AND pr."workspaceId" = pm."workspaceId" WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND c."isPrivate" = false AND m."userId" = ${session.user.id} AND (m."role" = 'ADMIN' OR 'view_work' = ANY(pr."permissions")) AND md."messageId" IN (${Prisma.join(messages.map((message) => message.id))})`,
+      prisma.$queryRaw<{ messageId: string; id: string; title: string; kind: "task" | "decision" }[]>`
       SELECT link."messageId", COALESCE(t."id", d."id") AS "id", COALESCE(t."title", d."title") AS "title", CASE WHEN t."id" IS NOT NULL THEN 'task' ELSE 'decision' END AS "kind"
       FROM "MessageWorkLink" link JOIN "Message" msg ON msg."id" = link."messageId"
       JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = link."workspaceId" AND c."projectId" IS NOT NULL
@@ -62,7 +68,9 @@ export async function GET(req: NextRequest, { params }: Params) {
       LEFT JOIN "ProjectRole" pr ON pr."id" = pm."roleId" AND pr."projectId" = pm."projectId" AND pr."workspaceId" = pm."workspaceId"
       WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND NOT c."isPrivate"
         AND (wm."role" = 'ADMIN' OR ('view_chat' = ANY(pr."permissions") AND 'view_work' = ANY(pr."permissions")))
-        AND (t."id" IS NOT NULL OR d."id" IS NOT NULL) AND link."messageId" IN (${Prisma.join(messages.map((message) => message.id))})` : [];
+        AND (t."id" IS NOT NULL OR d."id" IS NOT NULL) AND link."messageId" IN (${Prisma.join(messages.map((message) => message.id))})`,
+    ]) : [[], []];
+    const byMessage = new Map(documents.map((item) => [item.messageId, { id: item.id, title: item.title }]));
     const workByMessage = new Map(work.map(({ messageId, ...item }) => [messageId, item]));
     return NextResponse.json(messages.map((message) => ({ ...message, document: byMessage.get(message.id) ?? null, work: workByMessage.get(message.id) ?? null })), { status: 200, headers: { "X-Messages-Read-Through": readThrough.toISOString(), "X-Messages-Has-More": String(hasMore), ...(unread[0] ? { "X-Messages-Unread-Since": unread[0].createdAt.toISOString() } : {}), "Cache-Control": "no-store" } });
   } catch (error) {
@@ -128,7 +136,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     });
     if (!message) return NextResponse.json({ error: "Channel or project item not found" }, { status: 404 });
 
-    publishChatChange(id);
+    publishChatChange(id, message.id);
     return NextResponse.json(message, { status: 201 });
   } catch (error) {
     if (error instanceof WorkspaceWriteDenied) {
