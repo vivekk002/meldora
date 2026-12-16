@@ -5,7 +5,9 @@ import { getActiveWorkspace } from "@/lib/active-workspace";
 import { accessibleRepository } from "@/lib/github/access";
 import { prisma } from "@/lib/prisma";
 import { authorizedWorkspaceWhere } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
 import NoWorkspace from "@/components/dashboard/no-workspace";
+import { WorkPage, WorkPageHeader } from "@/components/dashboard/work-page";
 
 type Entry = { id: string; at: Date; actor: string; action: string; source: string; href: string; related?: { title: string; href: string } };
 const decisionHref = (id: string) => `/dashboard/decisions?decision=${encodeURIComponent(id)}`;
@@ -24,26 +26,29 @@ export default async function TimelinePage() {
   const membership = await getActiveWorkspace(session.user.id);
   if (!membership) return <NoWorkspace />;
   const workspaceId = membership.workspaceId;
+  const project = await getActiveProject(session.user.id, workspaceId);
+  if (!project) return <p className="text-sm text-muted-foreground">No accessible project is selected. <Link href="/dashboard/projects" className="text-primary underline underline-offset-4">View projects</Link> or ask a workspace admin for access.</p>;
+  const projectScope = projectWorkScope(session.user.id, project.id, "view_work");
   const workspace = authorizedWorkspaceWhere(session.user.id, "read");
 
   const [activities, revisions, links, pullLinks] = await Promise.all([
     prisma.activity.findMany({
-      where: { workspaceId, workspace, OR: [{ type: "TASK_CREATED", task: { isNot: null } }, { type: "DOCUMENT_CREATED", document: { isNot: null } }] },
+      where: { workspaceId, workspace, OR: [{ type: "TASK_CREATED", task: { is: projectScope } }, { type: "DOCUMENT_CREATED", document: { is: projectScope } }] },
       select: { id: true, type: true, createdAt: true, user: { select: { name: true } }, task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
     prisma.decisionRevision.findMany({
-      where: { decision: { workspaceId, workspace } },
+      where: { decision: { workspaceId, workspace, ...projectScope } },
       select: { id: true, action: true, createdAt: true, actor: { select: { name: true } }, decision: { select: { id: true, title: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
     prisma.decisionLink.findMany({
-      where: { workspaceId, decision: { workspaceId, workspace } },
+      where: { workspaceId, decision: { workspaceId, workspace, ...projectScope }, OR: [{ task: { is: projectScope } }, { document: { is: projectScope } }] },
       select: { id: true, createdAt: true, createdBy: { select: { name: true } }, decision: { select: { id: true, title: true } }, task: { select: { id: true, title: true } }, document: { select: { id: true, title: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
     prisma.gitHubPullRequestLink.findMany({
-      where: { workspaceId, workspace, pullRequest: { repositoryMapping: { status: "ACTIVE", connection: { status: "CONNECTED", installation: { suspendedAt: null } } } } },
+      where: { workspaceId, workspace, OR: [{ task: { is: projectScope } }, { decision: { is: projectScope } }], pullRequest: { repositoryMapping: { status: "ACTIVE", connection: { status: "CONNECTED", installation: { suspendedAt: null } } } } },
       select: { id: true, createdAt: true, createdBy: { select: { name: true } }, decision: { select: { id: true, title: true } }, task: { select: { id: true, title: true } }, pullRequest: { select: { title: true, number: true, htmlUrl: true, repositoryMapping: { select: { repository: { select: { githubRepositoryId: true } } } } } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     }),
@@ -77,22 +82,23 @@ export default async function TimelinePage() {
   entries.sort((a, b) => b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id));
   const visible = entries.slice(0, 50);
 
-  return <div className="mx-auto w-full max-w-5xl">
-    <header className="border-b pb-6">
-      <p className="text-sm text-muted-foreground">{membership.workspace.name}</p>
-      <h1 className="mt-1 text-3xl font-semibold">Context timeline</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Follow decisions, linked work and pull requests across your workspace.</p>
-    </header>
-    <section aria-label="Recent workspace context" className="mt-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-lg font-medium">Recent activity</h2><p className="text-xs text-muted-foreground">Showing up to 50 recent recorded events</p></div>
-      <p className="mt-2 text-sm text-muted-foreground">Titles reflect the current source. Removed links and deleted work are not shown. GitHub activity requires your current repository access.</p>
-      {visible.length === 0 ? <div className="mt-6 rounded-lg border border-dashed p-8"><h3 className="font-medium">No recorded activity yet</h3><p className="mt-2 text-sm text-muted-foreground">Create a task, document or decision to start building context.</p></div> : <ol className="mt-5 border-l border-border pl-5 sm:ml-2 sm:pl-7">
-        {visible.map((entry) => <li key={entry.id} className="relative border-b border-border py-5 first:pt-1 last:border-0">
-          <span aria-hidden="true" className="absolute -left-[25px] top-7 size-2 rounded-full bg-primary ring-4 ring-background first:top-3 sm:-left-[33px]" />
-          <div className="flex flex-wrap justify-between gap-x-4 gap-y-1"><p className="text-sm"><span className="font-medium">{entry.actor}</span> <span className="text-muted-foreground">{entry.action}</span></p><time className="text-xs text-muted-foreground" dateTime={entry.at.toISOString()}>{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(entry.at)} UTC</time></div>
-          <p className="mt-2 break-words text-sm"><Link className="font-medium text-primary underline underline-offset-4" href={entry.href}>{entry.source}</Link>{entry.related && <> <span className="text-muted-foreground">linked to</span> <Link className="font-medium text-primary underline underline-offset-4" href={entry.related.href}>{entry.related.title}</Link></>}</p>
+  return <WorkPage>
+    <WorkPageHeader context={`${membership.workspace.name} / ${project.name}`} title="Context timeline" description="Follow decisions, linked work and pull requests in this project." />
+    <section aria-label="Recent project context" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3.5">
+        <div>
+          <h2 className="text-base font-semibold">Recent activity</h2>
+          <p className="mt-0.5 text-pretty text-xs text-muted-foreground">Titles reflect the current source. Removed links and deleted work are not shown. GitHub activity requires your current repository access.</p>
+        </div>
+        <p className="text-xs tabular-nums text-muted-foreground">Showing up to 50 recent recorded events</p>
+      </div>
+      {visible.length === 0 ? <div className="mt-5 rounded-lg border border-dashed bg-background/40 p-6"><h3 className="text-sm font-medium">No recorded activity yet</h3><p className="mt-1.5 text-xs text-muted-foreground">Activity will appear here as your team creates or changes project work.</p></div> : <ol className="mt-5 border-l border-border pl-5 sm:ml-2 sm:pl-7">
+        {visible.map((entry) => <li key={entry.id} className="group relative border-b border-border/70 py-4 first:pt-1 last:border-0 last:pb-1">
+          <span aria-hidden="true" className="absolute -left-[25px] top-6 size-2 rounded-full bg-primary ring-4 ring-card group-first:top-3 sm:-left-[33px]" />
+          <div className="flex flex-wrap justify-between gap-x-4 gap-y-1"><p className="text-sm"><span className="font-medium">{entry.actor}</span> <span className="text-muted-foreground">{entry.action}</span></p><time className="text-xs tabular-nums text-muted-foreground" dateTime={entry.at.toISOString()}>{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(entry.at)} UTC</time></div>
+          <p className="mt-1.5 break-words text-sm"><Link className="font-medium text-primary underline underline-offset-4" href={entry.href}>{entry.source}</Link>{entry.related && <> <span className="text-muted-foreground">linked to</span> <Link className="font-medium text-primary underline underline-offset-4" href={entry.related.href}>{entry.related.title}</Link></>}</p>
         </li>)}
       </ol>}
     </section>
-  </div>;
+  </WorkPage>;
 }

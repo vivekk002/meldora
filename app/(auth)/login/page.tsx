@@ -1,7 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { safeSharedWorkPath, WORK_RETURN_STORAGE_KEY } from "@/lib/safe-work-return";
 import { useForm } from "react-hook-form";
 import { z } from "zod"; // ← Changed: { z } instead of z
 import { useSignIn } from "@clerk/nextjs";
@@ -44,6 +45,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
   const { signIn } = useSignIn();
+  useEffect(() => {
+    const value = safeSharedWorkPath(new URLSearchParams(window.location.search).get("return_to"));
+    try { if (value) sessionStorage.setItem(WORK_RETURN_STORAGE_KEY, value); else sessionStorage.removeItem(WORK_RETURN_STORAGE_KEY); } catch { /* Sign-in remains available when storage is blocked. */ }
+  }, []);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -126,8 +131,8 @@ export default function LoginPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Password</FormLabel>
-                    <FormControl>
-                      <div className="relative">
+                    <div className="relative">
+                      <FormControl>
                         <Input
                           type={showPassword ? "text" : "password"}
                           placeholder="Password"
@@ -135,8 +140,10 @@ export default function LoginPage() {
                           disabled={isLoading}
                           className="pr-10"
                         />
+                      </FormControl>
                         <button
                           type="button"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                           disabled={isLoading}
@@ -147,12 +154,15 @@ export default function LoginPage() {
                             <Eye className="h-4 w-4" />
                           )}
                         </button>
-                      </div>
-                    </FormControl>
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+
+              <div className="flex justify-end">
+                <Link href="/login/forgot-password" className="rounded-sm text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Forgot password?</Link>
+              </div>
 
               {/* Error Message */}
               {error && (

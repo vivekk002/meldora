@@ -2,7 +2,9 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/active-workspace";
-import { lockWorkspaceWrite, WorkspaceWriteDenied, workspaceResourceScope } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
+import { lockProjectPermission } from "@/lib/project-authorization";
+import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { createTaskSchema } from "@/lib/validation";
 import { ActivityType } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -26,9 +28,11 @@ export const POST = async (req: NextRequest) => {
         { status: 400 },
       );
     }
+    const project = await getActiveProject(session.user.id, membership.workspaceId);
+    if (!project) return NextResponse.json({ error: "Select an accessible project first" }, { status: 404 });
 
     const task = await prisma.$transaction(async (tx) => {
-    await lockWorkspaceWrite(tx, session.user.id, membership.workspaceId);
+    await lockProjectPermission(tx, session.user.id, membership.workspaceId, project.id, "manage_tasks");
     const task = await tx.task.create({
       data: {
         title,
@@ -38,6 +42,7 @@ export const POST = async (req: NextRequest) => {
         dueDate: dueDate ? new Date(dueDate) : null,
         creatorId: session.user.id,
         workspaceId: membership.workspaceId,
+        projectId: project.id,
       },
     });
 
@@ -81,11 +86,13 @@ export const GET = async (req: NextRequest) => {
     if (!membership) {
       return NextResponse.json([], { status: 200 });
     }
+    const project = await getActiveProject(session.user.id, membership.workspaceId);
+    if (!project) return NextResponse.json([], { status: 200 });
 
     const pageText = req.nextUrl.searchParams.get("page") ?? "0";
     if (!/^\d{1,4}$/.test(pageText) || Number(pageText) > 1000) return NextResponse.json({ error: "Invalid page" }, { status: 400 });
     const tasks = await prisma.task.findMany({
-      where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read") },
+      where: { workspaceId: membership.workspaceId, ...projectWorkScope(session.user.id, project.id, "view_work") },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: Number(pageText) * 50,
       take: 51,

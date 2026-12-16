@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -21,11 +21,17 @@ export default function CreateDocumentDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
+  useEffect(() => {
+    if (!open || !title.trim()) return;
+    const guard = (event: Event) => { if (!window.confirm("Your new document has not been created. Switch anyway?")) event.preventDefault(); };
+    window.addEventListener("meldora:before-context-change", guard);
+    return () => window.removeEventListener("meldora:before-context-change", guard);
+  }, [open, title]);
 
   if (!open) return null;
 
   const create = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || loading) return;
     setLoading(true);
     setError("");
     try {
@@ -36,7 +42,6 @@ export default function CreateDocumentDialog({
       });
       if (res.ok) {
         const doc = await res.json();
-        setOpen(false);
         router.push(`/dashboard/documents/${doc.id}`);
       } else setError("Could not create the document. Please try again.");
     } catch {
@@ -53,6 +58,7 @@ export default function CreateDocumentDialog({
           New Document
         </DialogTitle>
         <DialogDescription className="mt-1 text-sm text-muted-foreground">Give your document a title to get started.</DialogDescription>
+        <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
         <label htmlFor="new-document-title" className="mt-4 block text-sm font-medium">Title</label>
         <Input
           id="new-document-title"
@@ -60,19 +66,17 @@ export default function CreateDocumentDialog({
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Document title"
           className="mt-1"
-          onKeyDown={(e) => {
-            if (e.key === "Enter") create();
-          }}
         />
         {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={create} disabled={loading || !title.trim()}>
+          <Button type="submit" disabled={loading || !title.trim()}>
             {loading ? "Creating..." : "Create"}
           </Button>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

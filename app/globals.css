@@ -22,6 +22,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-copper: var(--copper);
+  --color-copper-soft: var(--copper-soft);
+  --color-copper-foreground: var(--copper-foreground);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -56,6 +59,9 @@
   --brand-ink: #242925;
   --brand-stone: #dfded8;
   --brand-copper: #b66a45;
+  --copper: var(--brand-copper);
+  --copper-soft: #f6ebe5;
+  --copper-foreground: #7c4023;
 
   /* Light theme semantic tokens */
   --background: var(--brand-parchment);
@@ -109,6 +115,9 @@
   --muted-foreground: #b1b8b1;
   --accent: #28352e;
   --accent-foreground: #c4d8cb;
+  --copper: #d9a47e;
+  --copper-soft: #31231b;
+  --copper-foreground: #ebbfa0;
   --destructive: oklch(0.704 0.191 22.216);
   --border: #343a35;
   --input: #343a35;
@@ -131,6 +140,9 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-padding-top: 5.5rem;
   }
   body {
     @apply bg-background text-foreground;

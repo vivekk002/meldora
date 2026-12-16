@@ -23,9 +23,7 @@ export default async function InvitePage({
   if (!invitation || invitation.expiresAt < new Date()) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <p className="text-muted-foreground">
-          This invitation link is invalid or has expired.
-        </p>
+        <div className="max-w-md text-center"><h1 className="text-xl font-semibold">Invitation unavailable</h1><p className="mt-3 text-sm text-muted-foreground">This link may have expired, already been used, or been revoked. Ask the workspace admin for a new invitation.</p></div>
       </div>
     );
   }

@@ -89,7 +89,7 @@ export default function DocumentEditor({
     onSelectionUpdate: () => setSelectionVersion((value) => value + 1),
     editorProps: {
       attributes: {
-        class: "prose prose-sm max-w-none min-h-[60vh] p-4 focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[60vh]",
+        class: "prose prose-sm max-w-none min-h-[60vh] p-5 sm:p-8 focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[60vh]",
       },
     },
   });
@@ -105,9 +105,13 @@ export default function DocumentEditor({
       if (!link || link.target === "_blank" || link.hasAttribute("download") || link.origin !== window.location.origin || link.href === window.location.href) return;
       if ((latest.current.version !== savedVersion.current || inFlight.current) && !window.confirm("Your changes are not saved yet. Leave this page?")) { event.preventDefault(); event.stopPropagation(); }
     };
+    const beforeContextChange = (event: Event) => {
+      if ((latest.current.version !== savedVersion.current || inFlight.current) && !window.confirm("Your document changes are not saved yet. Switch anyway?")) event.preventDefault();
+    };
+    window.addEventListener("meldora:before-context-change", beforeContextChange);
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", beforeNavigation, true);
-    return () => { mounted.current = false; window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("click", beforeNavigation, true); if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); };
+    return () => { mounted.current = false; window.removeEventListener("beforeunload", beforeUnload); window.removeEventListener("meldora:before-context-change", beforeContextChange); document.removeEventListener("click", beforeNavigation, true); if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); };
   }, []);
 
   if (!editor) {
@@ -115,28 +119,30 @@ export default function DocumentEditor({
   }
 
   const toolbarButton =
-    "p-1.5 rounded hover:bg-primary/10 hover:text-primary transition-colors aria-pressed:bg-primary/10 aria-pressed:text-primary";
+    "p-1.5 rounded hover:bg-primary/10 hover:text-primary transition-colors aria-pressed:bg-primary/10 aria-pressed:text-primary focus-visible:outline-2 focus-visible:outline-ring";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <Link href={`/dashboard/documents/${encodeURIComponent(documentId)}`} className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-primary"><ArrowLeft className="size-4" /> View document</Link>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"><span>By {author}</span><span>Updated {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(lastSaved))}</span>{!canWrite && <span>Read-only</span>}</div>
-      <div className="flex items-center gap-3">
-        <Input
-          value={title}
-          onChange={(e) => { setTitle(e.target.value); scheduleSave({ title: e.target.value }); }}
-          className="text-xl font-semibold h-11"
-          placeholder="Untitled document"
-          readOnly={!canWrite}
-        />
-        {canWrite && <Button onClick={() => void flushRef.current()} disabled={status === "saving" || status === "saved" || status === "conflict"}>
-          {status === "saving" ? "Saving..." : status === "error" ? "Retry save" : "Save"}
-        </Button>}
+      <div className="flex flex-col gap-3 border-b border-border pb-5">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"><span>By {author}</span><span className="tabular-nums">Updated {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(lastSaved))}</span>{!canWrite && <span>Read-only</span>}</div>
+        <div className="flex items-center gap-3">
+          <Input
+            value={title}
+            onChange={(e) => { setTitle(e.target.value); scheduleSave({ title: e.target.value }); }}
+            className="text-xl font-semibold h-11"
+            placeholder="Untitled document"
+            readOnly={!canWrite}
+          />
+          {canWrite && <Button onClick={() => void flushRef.current()} disabled={status === "saving" || status === "saved" || status === "conflict"}>
+            {status === "saving" ? "Saving..." : status === "error" ? "Retry save" : "Save"}
+          </Button>}
+        </div>
+        {canWrite && <p role={status === "error" || status === "conflict" ? "alert" : "status"} className={`text-sm ${status === "error" || status === "conflict" ? "text-destructive" : "text-muted-foreground"}`}>{status === "saved" ? "Saved" : status === "saving" ? "Saving changes..." : status === "conflict" ? "This document changed elsewhere. Copy your changes, then reload to see the latest version." : status === "error" ? "Could not save your changes. Retry before leaving." : "Unsaved changes"}</p>}
       </div>
-      {canWrite && <p role={status === "error" || status === "conflict" ? "alert" : "status"} className={`text-sm ${status === "error" || status === "conflict" ? "text-destructive" : "text-muted-foreground"}`}>{status === "saved" ? "Saved" : status === "saving" ? "Saving changes..." : status === "conflict" ? "This document changed elsewhere. Copy your changes, then reload to see the latest version." : status === "error" ? "Could not save your changes. Retry before leaving." : "Unsaved changes"}</p>}
 
-      <div className="border rounded-lg bg-background">
-        {canWrite && <div className="flex flex-wrap items-center gap-1 border-b p-2">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        {canWrite && <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/30 px-3 py-2">
           <button
             type="button"
             className={toolbarButton}
@@ -230,7 +236,7 @@ export default function DocumentEditor({
 
         <EditorContent
           editor={editor}
-          className="prose prose-sm max-w-none min-h-[60vh] p-4 focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[60vh]"
+          className="prose prose-sm max-w-none min-h-[60vh] p-5 sm:p-8 focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[60vh]"
         />
       </div>
     </div>

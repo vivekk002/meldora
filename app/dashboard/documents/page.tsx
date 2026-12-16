@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import DocumentsClient from "@/components/documents/documents-client";
 import NoWorkspace from "@/components/dashboard/no-workspace";
 import { getActiveWorkspace } from "@/lib/active-workspace";
-import { hasWorkspaceCapability, workspaceResourceScope } from "@/lib/workspace-authorization";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
+import { canAccessProject } from "@/lib/project-authorization";
+import Link from "next/link";
 
-export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ q?: string; sort?: string; page?: string }> }) {
+export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ q?: string; sort?: string; page?: string; new?: string }> }) {
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
@@ -17,13 +19,16 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   if (!membership) {
     return <NoWorkspace />;
   }
+  const project = await getActiveProject(session.user.id, membership.workspaceId);
+  if (!project) return <p className="text-sm text-muted-foreground">Choose an accessible project in <Link href="/dashboard/projects" className="underline">Projects</Link> before working with documents.</p>;
+  const canWrite = await canAccessProject(session.user.id, membership.workspaceId, project.id, "manage_documents");
 
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 200) : "";
   const sort = params.sort === "name" ? "name" : "recent";
   const page = typeof params.page === "string" && /^\d{1,4}$/.test(params.page) ? Math.min(Number(params.page), 1000) : 0;
   const documents = await prisma.document.findMany({
-    where: { workspaceId: membership.workspaceId, ...workspaceResourceScope(session.user.id, "read"), title: { contains: query, mode: "insensitive" } },
+    where: { workspaceId: membership.workspaceId, ...projectWorkScope(session.user.id, project.id, "view_work"), title: { contains: query, mode: "insensitive" } },
     orderBy: sort === "name" ? [{ title: "asc" }, { id: "asc" }] : [{ updatedAt: "desc" }, { id: "desc" }],
     skip: page * 50,
     take: 51,
@@ -36,14 +41,15 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
     createdAt: d.createdAt.toISOString(),
     updatedAt: d.updatedAt.toISOString(),
     author: { name: d.author.name, image: d.author.image },
-    canDelete: hasWorkspaceCapability(membership.role, "write") && (membership.role === "ADMIN" || d.authorId === session.user.id),
+    canDelete: canWrite && (membership.role === "ADMIN" || d.authorId === session.user.id),
   }));
 
   return (
     <DocumentsClient
       workspaceId={membership.workspaceId}
       initialDocuments={serialized}
-      canWrite={hasWorkspaceCapability(membership.role, "write")}
+      canWrite={canWrite}
+      initialCreate={canWrite && params.new === "1"}
       initialQuery={query}
       initialSort={sort}
       page={page}

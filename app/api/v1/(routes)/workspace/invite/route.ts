@@ -22,13 +22,15 @@ export const GET = async () => {
     const invitations = await prisma.invitation.findMany({
       where: {
         workspaceId: membership.workspaceId,
-        expiresAt: { gt: new Date() },
         workspace: { members: { some: { userId: session.user.id, role: "ADMIN" } } },
       },
       orderBy: { createdAt: "desc" },
+      take: 100,
+      select: { id: true, email: true, role: true, token: true, expiresAt: true },
     });
 
-    return NextResponse.json(invitations, { status: 200 });
+    const now = Date.now();
+    return NextResponse.json(invitations.map((invite) => ({ ...invite, token: invite.expiresAt.getTime() > now ? invite.token : null, isExpired: invite.expiresAt.getTime() <= now })), { status: 200 });
   } catch (error) {
     logger.error("Internal server error", { error });
     return NextResponse.json(

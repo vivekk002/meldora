@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
 import {
@@ -12,7 +12,7 @@ import {
 } from "../ui/select";
 import { DatePicker } from "../ui/date-picker";
 import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface AddTaskDialogueProps {
   open: boolean;
@@ -33,6 +33,13 @@ export default function AddTaskDialogue({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!open || !(title.trim() || description.trim() || date || priority !== "MEDIUM" || status !== "TODO")) return;
+    const guard = (event: Event) => { if (!window.confirm("Your new task is not saved. Switch anyway?")) event.preventDefault(); };
+    window.addEventListener("meldora:before-context-change", guard);
+    return () => window.removeEventListener("meldora:before-context-change", guard);
+  }, [open, title, description, date, priority, status]);
+
   if (!open) return null;
 
   const reset = () => {
@@ -44,7 +51,7 @@ export default function AddTaskDialogue({
   };
 
   const submit = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || loading) return;
     setError("");
     setLoading(true);
     try {
@@ -74,11 +81,14 @@ export default function AddTaskDialogue({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent>
-        <DialogTitle className="mb-1 text-xl font-semibold">
-          Add a new Task
-        </DialogTitle>
-        <DialogDescription className="mb-4 text-sm text-muted-foreground">Add the details your team needs to get started.</DialogDescription>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <DialogHeader>
+          <DialogTitle className="text-xl font-semibold">
+            Add a new Task
+          </DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">Add the details your team needs to get started.</DialogDescription>
+        </DialogHeader>
+        <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+        {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="new-task-title">Title</Label>
@@ -91,54 +101,60 @@ export default function AddTaskDialogue({
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="new-task-description">Description</Label>
-            <Input
+            <textarea
               id="new-task-description"
+              rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Task description"
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
             />
           </div>
           <div className="flex flex-col gap-2">
             <Label>Due Date</Label>
             <DatePicker date={date} setDate={setDate} />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="new-task-priority">Priority</Label>
-            <Select value={priority} onValueChange={setPriority}>
-              <SelectTrigger id="new-task-priority" className="w-full">
-                <SelectValue placeholder="Select a priority" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="LOW">Low</SelectItem>
-                <SelectItem value="MEDIUM">Medium</SelectItem>
-                <SelectItem value="HIGH">High</SelectItem>
-                <SelectItem value="URGENT">Urgent</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="new-task-status">Status</Label>
-            <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger id="new-task-status" className="w-full">
-                <SelectValue placeholder="Select a status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="TODO">Todo</SelectItem>
-                <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
-                <SelectItem value="IN_REVIEW">In Review</SelectItem>
-                <SelectItem value="COMPLETED">Completed</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="new-task-priority">Priority</Label>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger id="new-task-priority" className="w-full">
+                  <SelectValue placeholder="Select a priority" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="LOW">Low</SelectItem>
+                  <SelectItem value="MEDIUM">Medium</SelectItem>
+                  <SelectItem value="HIGH">High</SelectItem>
+                  <SelectItem value="URGENT">Urgent</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="new-task-status">Status</Label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger id="new-task-status" className="w-full">
+                  <SelectValue placeholder="Select a status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TODO">Todo</SelectItem>
+                  <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                  <SelectItem value="IN_REVIEW">In Review</SelectItem>
+                  <SelectItem value="COMPLETED">Completed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
-        <Button
-          className="w-full mt-6"
-          onClick={submit}
-          disabled={loading || !title.trim()}
-        >
-          {loading ? "Creating..." : "Create Task"}
-        </Button>
-        <Button variant="ghost" className="mt-2 w-full" onClick={() => setOpen(false)}>Cancel</Button>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button
+            type="submit"
+            disabled={loading || !title.trim()}
+          >
+            {loading ? "Creating..." : "Create Task"}
+          </Button>
+        </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

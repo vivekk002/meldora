@@ -1,6 +1,7 @@
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { ClerkProvider } from "@clerk/nextjs";
 
 export default function AuthLayout({
   children,
@@ -8,7 +9,7 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-svh bg-background">
+    <ClerkProvider><div className="min-h-svh bg-background">
       <div className="container mx-auto px-4">
         {/* Logo/Header */}
         <div className="flex items-center justify-center pt-8 pb-4">
@@ -22,6 +23,6 @@ export default function AuthLayout({
 
         {children}
       </div>
-    </div>
+    </div></ClerkProvider>
   );
 }

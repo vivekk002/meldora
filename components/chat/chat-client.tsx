@@ -1,23 +1,30 @@
 "use client";
 
+import { announceContextChange } from "@/lib/context-change";
+
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { format } from "date-fns";
 import { FileText, Menu, Paperclip, Plus, Send, X } from "lucide-react";
-import Link from "next/link";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { Badge } from "../ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { ScrollArea } from "../ui/scroll-area";
+import { LinkedRecordRow } from "../dashboard/linked-record-row";
 import CreateChannelDialog from "./create-channel-dialog";
 import { useAuth } from "@clerk/nextjs";
 import { io, type Socket } from "socket.io-client";
-import { DocumentPicker } from "./document-picker";
+import { DocumentPicker, type Attachment } from "./document-picker";
 import { fillChatHistoryGap } from "@/lib/chat-history";
 
 interface ChannelItem {
   id: string;
   name: string;
   description: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  isDefault: boolean;
+  canWrite: boolean;
+  canAttach: boolean;
 }
 
 interface MessageItem {
@@ -26,40 +33,57 @@ interface MessageItem {
   createdAt: string;
   author: { id: string; name: string | null; image: string | null };
   document: { id: string; title: string } | null;
+  work: { id: string; title: string; kind: "task" | "decision" } | null;
 }
 
 export default function ChatClient({
   currentUserId,
   initialChannels,
-  canWrite,
+  workspaceWrite,
+  projects,
   initialChannelId,
+  projectContextId,
 }: {
   currentUserId: string;
   initialChannels: ChannelItem[];
-  canWrite: boolean;
+  workspaceWrite: boolean;
+  projects: { id: string; name: string; canManage: boolean; canWrite: boolean; canViewWork: boolean }[];
   initialChannelId?: string;
+  projectContextId?: string;
 }) {
   const [channels, setChannels] = useState<ChannelItem[]>(initialChannels);
   const [selectedId, setSelectedId] = useState<string | null>(
-    initialChannelId ?? initialChannels[0]?.id ?? null,
+    initialChannelId ?? (projectContextId ? initialChannels[0]?.id : initialChannels.find((channel) => !channel.projectId && channel.isDefault)?.id ?? initialChannels.find((channel) => !channel.projectId)?.id) ?? null,
   );
+  const selectedChannel = channels.find((channel) => channel.id === selectedId);
+  const canWrite = selectedChannel?.canWrite ?? false;
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const input = selectedId ? drafts[selectedId] ?? "" : "";
   const [createOpen, setCreateOpen] = useState(false);
   const [error, setError] = useState("");
+  const [navigationError, setNavigationError] = useState("");
+  const [switchingContext, setSwitchingContext] = useState(false);
   const [sending, setSending] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [attachments, setAttachments] = useState<Record<string, { id: string; title: string } | undefined>>({});
+  const [attachments, setAttachments] = useState<Record<string, Attachment | undefined>>({});
   const attachment = selectedId ? attachments[selectedId] : undefined;
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const element = composerRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
+  }, [input, selectedId]);
   const [connected, setConnected] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [olderMessagesError, setOlderMessagesError] = useState("");
-  const [showChannels, setShowChannels] = useState(!initialChannels.length);
+  const [showChannels, setShowChannels] = useState(!selectedId);
   const socketRef = useRef<Socket | null>(null);
   const { getToken } = useAuth();
   const lastTypingRef = useRef(0);
@@ -71,6 +95,13 @@ export default function ChatClient({
   const previousScrollRef = useRef<{ height: number; top: number } | null>(null);
   const messagesRef = useRef<MessageItem[]>([]);
   const readBoundary = useRef<{ through: string; since: string } | null>(null);
+
+  useEffect(() => {
+    if (!Object.values(drafts).some((draft) => draft.trim()) && !Object.values(attachments).some(Boolean)) return;
+    const guard = (event: Event) => { if (!window.confirm("Your chat drafts have not been sent. Switch anyway?")) event.preventDefault(); };
+    window.addEventListener("meldora:before-context-change", guard);
+    return () => window.removeEventListener("meldora:before-context-change", guard);
+  }, [drafts, attachments]);
 
   useLayoutEffect(() => { messagesRef.current = messages; }, [messages]);
 
@@ -223,6 +254,27 @@ export default function ChatClient({
     } else if (stickToBottom.current) viewport.scrollTop = viewport.scrollHeight;
   }, [messages]);
 
+  const mayChangeContext = () => window.dispatchEvent(new Event("meldora:before-context-change", { cancelable: true }));
+
+  async function openProjectChannel(projectId: string, channelId: string, checked = false) {
+    if (switchingContext || (!checked && !mayChangeContext())) return;
+    setSwitchingContext(true); setNavigationError("");
+    try {
+      const response = await fetch("/api/v1/projects/active", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId, permission: "view_chat" }) });
+      if (!response.ok) throw new Error();
+      announceContextChange();
+      window.location.assign(`/dashboard/chat?scope=project&project=${encodeURIComponent(projectId)}&channel=${encodeURIComponent(channelId)}`);
+    } catch { setNavigationError("Could not open project chat. Check your access and try again."); setSwitchingContext(false); }
+  }
+
+  function guardWorkLink(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !mayChangeContext()) event.preventDefault();
+  }
+
+  function openWorkspaceChat() {
+    if (mayChangeContext()) window.location.assign("/dashboard/chat");
+  }
+
   const selectChannel = (id: string) => {
     if (sending) return;
     if (id === selectedId) { setShowChannels(false); return; }
@@ -271,7 +323,7 @@ export default function ChatClient({
     const res = await fetch(`/api/v1/channels/${selectedId}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, ...(attachment ? { documentId: attachment.id } : {}) }),
+      body: JSON.stringify({ content, ...(attachment ? { [`${attachment.kind}Id`]: attachment.id } : {}) }),
     });
 
     if (res.ok) {
@@ -279,7 +331,7 @@ export default function ChatClient({
       sendingSocket?.emit("typing", false);
       lastTypingRef.current = 0;
       setDrafts((current) => current[selectedId]?.trim() === content ? { ...current, [selectedId]: "" } : current);
-      setAttachments((current) => current[selectedId]?.id === attachment?.id ? { ...current, [selectedId]: undefined } : current);
+      setAttachments((current) => current[selectedId]?.id === attachment?.id && current[selectedId]?.kind === attachment?.kind ? { ...current, [selectedId]: undefined } : current);
       if (selectedRef.current === selectedId) setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
     } else if (res.status === 403 || res.status === 404) {
       const body = await res.json().catch(() => null);
@@ -291,47 +343,29 @@ export default function ChatClient({
     finally { setSending(false); }
   }, [selectedId, input, sending, connected, canWrite, attachment]);
 
-  const selectedChannel = channels.find((c) => c.id === selectedId);
 
   return (
-    <div className="flex h-[calc(100dvh-6.5rem)] min-h-80 min-w-0 overflow-hidden rounded-lg border bg-background sm:h-[calc(100dvh-11rem)]">
+    <div className="flex h-[calc(100dvh-6.25rem)] min-h-80 w-full max-w-7xl min-w-0 overflow-hidden rounded-xl border bg-card sm:h-[calc(100dvh-7rem)]">
       <div className={`${showChannels ? "flex w-full" : "hidden"} sm:flex sm:w-56 border-r flex-col shrink-0`}>
-        <div className="p-3 border-b flex justify-between items-center">
-          <span className="font-semibold text-sm">Channels</span>
-          {canWrite && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setCreateOpen(true)}
-              disabled={sending}
-              aria-label="New channel"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
-          )}
+        <div className="border-b p-3">
+          <h1 className="truncate text-sm font-semibold">{projectContextId ? "Project chat" : "Workspace chat"}</h1>
+          <p className="mt-1 truncate text-xs text-muted-foreground">{projectContextId ? projects.find((project) => project.id === projectContextId)?.name : "Open to workspace members"}</p>
+          {projectContextId && <button type="button" onClick={openWorkspaceChat} className="mt-3 text-left text-xs text-primary underline underline-offset-4">Open workspace chat</button>}
         </div>
+        {navigationError && <p role="alert" className="px-3 pt-2 text-xs text-destructive">{navigationError}</p>}
         <ScrollArea className="flex-1">
-          <div className="flex flex-col gap-1 p-2">
-            {channels.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => selectChannel(c.id)}
-                disabled={sending}
-                className={`text-left px-3 py-2 rounded-md text-sm transition-colors ${
-                  selectedId === c.id
-                    ? "bg-primary/10 text-primary font-medium"
-                    : "hover:bg-muted"
-                }`}
-              >
-                # {c.name}
-              </button>
-            ))}
-            {channels.length === 0 && (
-              <p className="text-sm text-muted-foreground px-3 py-2">
-                No channels yet.
-              </p>
-            )}
+          <div className="space-y-4 p-2">
+            <section aria-label={projectContextId ? "Project conversations" : "Workspace conversations"}>
+              {channels.filter((channel) => channel.isDefault && (projectContextId ? channel.projectId === projectContextId : !channel.projectId)).map((channel) => <button key={channel.id} type="button" onClick={() => selectChannel(channel.id)} disabled={sending || switchingContext} aria-current={selectedId === channel.id ? "true" : undefined} className={`block w-full rounded-md px-3 py-2 text-left text-sm ${selectedId === channel.id ? "bg-primary/10 font-medium text-primary" : "hover:bg-muted"}`}><span className="block">General chat</span>{channel.name.toLowerCase() !== "general" && <span className="block text-xs text-muted-foreground">#{channel.name}</span>}</button>)}
+              {channels.some((channel) => !channel.isDefault && (projectContextId ? channel.projectId === projectContextId : !channel.projectId)) && <><h3 className="px-3 pb-1 pt-4 text-xs font-medium text-muted-foreground">Other channels</h3>{channels.filter((channel) => !channel.isDefault && (projectContextId ? channel.projectId === projectContextId : !channel.projectId)).map((channel) => <button key={channel.id} type="button" onClick={() => selectChannel(channel.id)} disabled={sending || switchingContext} aria-current={selectedId === channel.id ? "true" : undefined} className={`block w-full rounded-md px-3 py-2 text-left text-sm ${selectedId === channel.id ? "bg-primary/10 font-medium text-primary" : "hover:bg-muted"}`}># {channel.name}</button>)}</>}
+              {(projectContextId ? projects.some((project) => project.id === projectContextId && project.canManage) : workspaceWrite || projects.some((project) => project.canManage)) && <Button variant="ghost" size="sm" className="mt-2 w-full justify-start text-muted-foreground" onClick={() => setCreateOpen(true)} disabled={sending || switchingContext}><Plus className="size-4" /> Add channel</Button>}
+            </section>
+            {!projectContextId && projects.some((project) => channels.some((channel) => channel.projectId === project.id)) && <section aria-label="Project chats"><h3 className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">Project chats</h3>{projects.map((project) => {
+              const projectChannels = channels.filter((channel) => channel.projectId === project.id);
+              const primary = projectChannels.find((channel) => channel.isDefault);
+              if (!primary) return null;
+              return <div key={project.id}><button type="button" onClick={() => void openProjectChannel(project.id, primary.id)} disabled={sending || switchingContext} className="block w-full break-words rounded-md px-3 py-2 text-left text-sm hover:bg-muted">{project.name}</button>{projectChannels.some((channel) => !channel.isDefault) && <details className="px-3 pb-2"><summary className="cursor-pointer text-xs text-muted-foreground">Other channels</summary>{projectChannels.filter((channel) => !channel.isDefault).map((channel) => <button key={channel.id} type="button" onClick={() => void openProjectChannel(project.id, channel.id)} disabled={sending || switchingContext} className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted"># {channel.name}</button>)}</details>}</div>;
+            })}</section>}
           </div>
         </ScrollArea>
       </div>
@@ -339,70 +373,82 @@ export default function ChatClient({
       <div className={`${showChannels ? "hidden" : "flex"} sm:flex flex-1 flex-col min-w-0`}>
         <div className="p-3 border-b flex items-center gap-2">
           <Button type="button" variant="ghost" size="icon" className="sm:hidden" aria-label="Show channels" onClick={() => setShowChannels(true)}><Menu className="size-4" /></Button>
-          <span className="font-semibold text-sm">
-            {selectedChannel ? `# ${selectedChannel.name}` : "Select a channel"}
-          </span>
-          {selectedId && !connected && <span className="ml-2 text-xs text-muted-foreground">Connecting to live chat...</span>}
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{selectedChannel ? selectedChannel.isDefault ? (selectedChannel.projectId ? "Project chat" : "Workspace chat") : `# ${selectedChannel.name}` : "Select a conversation"}</p>{selectedChannel && <p className="mt-1 text-xs text-muted-foreground">{selectedChannel.projectId ? `Project: ${selectedChannel.projectName} - Visible to workspace admins and project members with chat access` : "Workspace chat - Visible to all workspace members"}</p>}</div>
+          {selectedId && !connected && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span aria-hidden="true" className="size-1.5 rounded-full bg-copper" />Connecting to live chat...</span>}
         </div>
 
         <ScrollArea ref={scrollAreaRef} className="flex-1 min-h-0" onScrollCapture={(event) => {
           const viewport = event.target as HTMLElement;
           if (viewport.dataset.slot === "scroll-area-viewport") stickToBottom.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80;
         }}>
-          <div className="flex flex-col gap-4 p-4">
+          <div className="flex flex-col gap-1 p-4">
             {!selectedId && <p className="text-sm text-muted-foreground text-center py-8">Select a channel to start chatting.</p>}
             {selectedId && loadingMessages && <p className="text-sm text-muted-foreground text-center py-8">Loading messages...</p>}
             {selectedId && !loadingMessages && loadError && <p role="alert" className="text-sm text-destructive text-center py-8">{loadError}</p>}
             {selectedId && !loadingMessages && !loadError && messages.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-8">
-                No messages yet. Say hello!
+                {canWrite ? "No messages yet. Say hello!" : "No messages yet."}
               </p>
             )}
-            {hasOlderMessages && <Button type="button" variant="outline" size="sm" className="self-center" disabled={loadingOlderMessages} onClick={() => void loadOlderMessages()}>{loadingOlderMessages ? "Loading..." : "Load older messages"}</Button>}
+            {hasOlderMessages && <Button type="button" variant="outline" size="sm" className="mb-2 self-center" disabled={loadingOlderMessages} onClick={() => void loadOlderMessages()}>{loadingOlderMessages ? "Loading..." : "Load older messages"}</Button>}
             {olderMessagesError && <p role="alert" className="text-sm text-destructive text-center">{olderMessagesError}</p>}
             {messages.map((m) => {
               const own = m.author.id === currentUserId;
               return (
                 <div
                   key={m.id}
-                  className={`flex items-start gap-2 ${
-                    own ? "flex-row-reverse" : ""
-                  }`}
+                  className="-mx-2 flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/35"
                 >
-                  <Avatar className="h-8 w-8 shrink-0">
+                  <Avatar className="mt-0.5 size-8 shrink-0">
                     <AvatarImage src={m.author.image ?? undefined} />
                     <AvatarFallback>
                       {(m.author.name ?? "?").charAt(0).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
-                  <div
-                    className={`flex flex-col max-w-[70%] ${
-                      own ? "items-end" : ""
-                    }`}
-                  >
-                    <div
-                      className={`flex items-center gap-2 ${
-                        own ? "flex-row-reverse" : ""
-                      }`}
-                    >
-                      <span className="text-xs font-medium">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="text-sm font-semibold text-foreground">
                         {m.author.name ?? "Unknown"}
                       </span>
-                      <span className="text-xs text-muted-foreground">
+                      {own && (
+                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">
+                          You
+                        </Badge>
+                      )}
+                      <span className="text-xs tabular-nums text-muted-foreground">
                         {format(new Date(m.createdAt), "MMM d, h:mm a")}
                       </span>
                     </div>
-                    <div
-                      className={`rounded-lg px-3 py-2 text-sm mt-1 break-words ${
-                        own
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted"
-                      }`}
-                    >
-                      {m.content && <p>{m.content}</p>}
-                      {m.document && <Link href={`/dashboard/documents/${encodeURIComponent(m.document.id)}`} className="mt-1 flex items-center gap-2 underline underline-offset-4"><FileText className="size-4 shrink-0" />{m.document.title || "Untitled document"}</Link>}
-                      {!m.content && !m.document && <span>Document no longer available</span>}
-                    </div>
+                    {m.content && (
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
+                        {m.content}
+                      </p>
+                    )}
+                    {m.document && (
+                      <div className="mt-2 max-w-md">
+                        <LinkedRecordRow
+                          compact
+                          kind="document"
+                          title={m.document.title || "Untitled document"}
+                          href={`/dashboard/documents/${encodeURIComponent(m.document.id)}`}
+                          onNavigate={guardWorkLink}
+                        />
+                      </div>
+                    )}
+                    {m.work && (
+                      <div className="mt-2 max-w-md">
+                        <LinkedRecordRow
+                          compact
+                          kind={m.work.kind}
+                          title={m.work.title || "Untitled item"}
+                          href={`/dashboard/${m.work.kind === "task" ? "tasks?task=" : "decisions?decision="}${encodeURIComponent(m.work.id)}`}
+                          onNavigate={guardWorkLink}
+                        />
+                      </div>
+                    )}
+                    {!m.content && !m.document && !m.work && (
+                      <p className="mt-1 text-sm text-muted-foreground">Shared item no longer available</p>
+                    )}
                   </div>
                 </div>
               );
@@ -412,29 +458,41 @@ export default function ChatClient({
 
         {typingUsers.length > 0 && <p className="px-4 py-1 text-xs text-muted-foreground" aria-live="polite">{typingUsers.join(", ")} {typingUsers.length === 1 ? "is" : "are"} typing...</p>}
         {canWrite ? (
-          <div className="space-y-2 border-t p-3">
-            {error && <span role="status" className="text-sm text-destructive">{error}</span>}
-            {attachment && <div className="flex items-center gap-2 text-sm text-muted-foreground"><FileText className="size-4" /><span className="min-w-0 truncate">{attachment.title}</span><button type="button" aria-label="Remove attached document" onClick={() => { if (selectedId) setAttachments((current) => ({ ...current, [selectedId]: undefined })); }}><X className="size-4" /></button></div>}
-            <div className="flex gap-2"><Button type="button" variant="outline" size="icon" disabled={!selectedId || sending} aria-label="Attach document" onClick={() => setPickerOpen(true)}><Paperclip className="size-4" /></Button>
-            <Input
-              value={input}
-              onChange={(e) => updateInput(e.target.value)}
-              placeholder="Type a message..."
-              maxLength={4000}
-              disabled={!selectedId}
-              enterKeyHint="send"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") send();
-              }}
-            />
-            <Button onClick={send} disabled={(!input.trim() && !attachment) || sending || !connected} aria-label="Send message">
-              <Send className="h-4 w-4" />
-            </Button>
+          <div className="space-y-2 border-t bg-muted/20 p-3">
+            {error && <span role="status" className="block text-sm text-destructive">{error}</span>}
+            {selectedId && !connected && (
+              <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-copper" />
+                Send activates as soon as live chat finishes connecting.
+              </p>
+            )}
+            {attachment && <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-muted-foreground"><FileText className="size-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{attachment.kind === "document" ? "Document" : attachment.kind === "task" ? "Task" : "Decision"}: {attachment.title}</span><button type="button" aria-label="Remove attached item" onClick={() => { if (selectedId) setAttachments((current) => ({ ...current, [selectedId]: undefined })); }} className="rounded p-0.5 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"><X className="size-4" /></button></div>}
+            <div className="flex items-end gap-2">
+              <Button type="button" variant="outline" size="icon" disabled={!selectedChannel?.canAttach} onClick={() => setPickerOpen(true)} aria-label="Attach project work" title={selectedChannel?.canAttach ? "Attach project work" : "Project work can only be shared in its project channel"}><Paperclip className="size-4" /></Button>
+              <textarea
+                ref={composerRef}
+                rows={1}
+                value={input}
+                onChange={(e) => updateInput(e.target.value)}
+                placeholder="Type a message..."
+                aria-label="Message"
+                maxLength={4000}
+                disabled={!selectedId}
+                enterKeyHint="send"
+                className="max-h-40 min-h-9 w-full min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm leading-5 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+                }}
+              />
+              <Button onClick={send} disabled={(!input.trim() && !attachment) || sending || !connected} aria-label="Send message">
+                <Send className="h-4 w-4" />
+              </Button>
             </div>
+            <p className="hidden text-[11px] text-muted-foreground sm:block">Enter to send · Shift+Enter for a new line</p>
           </div>
         ) : (
           <div className="border-t p-3 text-sm text-muted-foreground">
-            You have read-only access to this channel.
+            {selectedId ? "You have read-only access to this channel." : "Select a channel to start a conversation."}
           </div>
         )}
       </div>
@@ -443,10 +501,15 @@ export default function ChatClient({
         <CreateChannelDialog
           open={createOpen}
           setOpen={setCreateOpen}
-          onCreated={(channel) => { setChannels((current) => [...current, channel]); selectChannel(channel.id); }}
+          workspaceWrite={workspaceWrite}
+          projects={projects}
+          initialProjectId={projectContextId}
+          lockProject={Boolean(projectContextId)}
+          beforeCreate={(projectId) => !projectId || projectId === projectContextId || mayChangeContext()}
+          onCreated={(channel) => { const project = projects.find((item) => item.id === channel.projectId); setChannels((current) => [...current, { ...channel, projectName: project?.name ?? null, canWrite: project ? project.canWrite : workspaceWrite, canAttach: project?.canViewWork ?? false }]); if (channel.projectId && channel.projectId !== projectContextId) void openProjectChannel(channel.projectId, channel.id, true); else selectChannel(channel.id); }}
         />
       )}
-      <DocumentPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={(document) => { if (selectedId) setAttachments((current) => ({ ...current, [selectedId]: document })); }} />
+      <DocumentPicker channelId={selectedId} open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={(document) => { if (selectedId) setAttachments((current) => ({ ...current, [selectedId]: document })); }} />
     </div>
   );
 }

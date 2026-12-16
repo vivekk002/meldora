@@ -1,18 +1,23 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- The custom server runs as CommonJS. */
 const { createServer } = require("node:http");
-const { loadEnvConfig } = require("@next/env");
+const { loadApplicationEnvironment } = require("./config/environment.cjs");
 
 const dev = process.argv.includes("--dev");
+const seoAudit = process.argv.includes("--seo-audit");
 process.env.NODE_ENV = dev ? "development" : "production";
-loadEnvConfig(process.cwd());
+process.env.LOCAL_SEO_AUDIT = seoAudit ? "1" : "0";
+loadApplicationEnvironment({ dev });
 
 const next = require("next");
 const { attachRealtime } = require("./realtime/server.cjs");
 const { startGitHubRecovery } = require("./realtime/github-recovery.cjs");
 
-const hostname = process.env.HOSTNAME || "0.0.0.0";
-const port = Number(process.env.PORT || 3000);
-const app = next({ dev, hostname, port });
+const hostname = seoAudit ? "localhost" : "0.0.0.0";
+const port = seoAudit ? 3001 : Number(process.env.PORT || 3000);
+// Keep Next's automatic upgrade listener separate: the shared HTTP server also
+// carries Socket.IO, whose upgrades must not be handled a second time by Next.
+const nextUpgradeServer = createServer();
+const app = next({ dev, hostname, port, httpServer: nextUpgradeServer });
 const handle = app.getRequestHandler();
 const server = createServer((request, response) => handle(request, response));
 const realtime = attachRealtime(server);
@@ -20,8 +25,12 @@ let githubRecovery;
 
 async function start() {
   await app.prepare();
+  server.on("upgrade", (request, socket, head) => {
+    if (!request.url?.startsWith("/socket.io/")) nextUpgradeServer.emit("upgrade", request, socket, head);
+  });
   server.listen(port, hostname, () => {
     console.log(`Meldora listening at http://${hostname}:${port} (${dev ? "development" : "production"})`);
+    if (seoAudit) console.log("Local SEO audit mode: public pages are indexable only on localhost:3001.");
     githubRecovery = startGitHubRecovery(globalThis.prisma);
   });
 }

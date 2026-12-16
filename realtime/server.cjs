@@ -29,6 +29,11 @@ function attachRealtime(server) {
       where: {
         id: channelId,
         isPrivate: false,
+        OR: [
+          { projectId: null },
+          { workspace: { members: { some: { userId, role: "ADMIN" } } } },
+          { project: { is: { members: { some: { userId, role: { permissions: { has: write ? "send_messages" : "view_chat" } }, membership: { role: { in: write ? ["ADMIN", "MEMBER"] : ["ADMIN", "MEMBER", "VIEWER"] } } } } } } },
+        ],
         workspace: {
           members: {
             some: { userId, ...(write ? { role: { in: ["ADMIN", "MEMBER"] } } : {}) },

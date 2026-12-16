@@ -1,12 +1,16 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { channelScope } from "@/lib/channel-authorization";
+import { getActiveWorkspace } from "@/lib/active-workspace";
 import { NextResponse } from "next/server";
 
 type Context = { params: Promise<{ id: string }> };
 
 async function authorized(id: string, userId: string, write = false) {
+  const active = await getActiveWorkspace(userId);
+  if (!active) return null;
   return prisma.channel.findFirst({
-    where: { id, isPrivate: false, workspace: { members: { some: { userId, ...(write ? { role: { in: ["ADMIN", "MEMBER"] } } : {}) } } } },
+    where: { id, workspaceId: active.workspaceId, ...channelScope(userId, write ? "send_messages" : "view_chat") },
     select: { id: true },
   });
 }

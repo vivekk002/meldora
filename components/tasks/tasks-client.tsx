@@ -9,8 +9,10 @@ import TaskCard from "./task-card";
 import AddTaskDialogue from "./add-task-dialoge";
 import TaskDialogue from "./task-dialogue";
 import { TaskItem } from "@/types/types";
+import { WorkPage, WorkPageHeader, WorkPagination } from "@/components/dashboard/work-page";
 
 export default function TasksClient({
+  context,
   initialTasks,
   selectedTaskId,
   canWrite,
@@ -18,7 +20,9 @@ export default function TasksClient({
   hasMore,
   initialPriority,
   initialStatus,
+  initialCreate = false,
 }: {
+  context?: string;
   initialTasks: TaskItem[];
   selectedTaskId?: string;
   canWrite: boolean;
@@ -26,12 +30,13 @@ export default function TasksClient({
   hasMore: boolean;
   initialPriority: string;
   initialStatus: string;
+  initialCreate?: boolean;
 }) {
   const router = useRouter();
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
   const priority = initialPriority;
   const status = initialStatus;
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(initialCreate);
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [dismissedTaskId, setDismissedTaskId] = useState<string | null>(null);
   const taskFromUrl =
@@ -47,9 +52,9 @@ export default function TasksClient({
   const filtered = tasks.filter((t) => (priority === "all" || t.priority === priority) && (status === "all" || t.status === status));
 
   return (
-    <div>
-      <div className="space-y-4 border-b pb-5">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold">Tasks</h1><p className="mt-1 text-sm text-muted-foreground">Track the work in your workspace.</p></div>{canWrite && <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" /> Add Task</Button>}</div>
+    <WorkPage>
+      <WorkPageHeader context={context} title="Tasks" description="Track the work in your project." actions={canWrite && <Button size="sm" className="h-9" onClick={() => setAddOpen(true)}><Plus className="size-4" /> Add Task</Button>} />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
         <Filters
           priority={priority}
           status={status}
@@ -57,16 +62,17 @@ export default function TasksClient({
           onStatusChange={(value) => navigate(0, priority, value)}
           onClear={() => navigate(0, "all", "all")}
         />
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {filtered.length} {filtered.length === 1 ? "task" : "tasks"}
+        </span>
       </div>
 
       {filtered.length === 0 ? (
-        <p className="text-muted-foreground mt-6">
-          {tasks.length === 0
-            ? "No tasks yet. Create your first task."
-            : "No tasks match the current filters."}
-        </p>
+        <div className="rounded-xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">
+          {priority !== "all" || status !== "all" ? <><p>No tasks match the current filters.</p><Button type="button" variant="link" className="mt-2 h-auto p-0" onClick={() => navigate(0, "all", "all")}>Clear filters</Button></> : page > 0 ? <p>No tasks on this page. Use Previous to go back.</p> : <p>{canWrite ? "No tasks yet. Create your first task to get started." : "No tasks yet. A project member can add tasks."}</p>}
+        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+        <div className="grid min-w-0 grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((task) => (
             <TaskCard
               key={task.id}
@@ -76,12 +82,13 @@ export default function TasksClient({
           ))}
         </div>
       )}
-      {(page > 0 || hasMore) && <div className="mt-5 flex gap-2"><Button type="button" variant="outline" disabled={page === 0} onClick={() => navigate(page - 1)}>Previous</Button><Button type="button" variant="outline" disabled={!hasMore} onClick={() => navigate(page + 1)}>Next</Button></div>}
+      {(page > 0 || hasMore) && <WorkPagination previousDisabled={page === 0} nextDisabled={!hasMore} onPrevious={() => navigate(page - 1)} onNext={() => navigate(page + 1)} />}
 
-      <AddTaskDialogue open={addOpen} setOpen={setAddOpen} onCreated={reload} />
+      <AddTaskDialogue open={addOpen} setOpen={(open) => { setAddOpen(open); if (!open && initialCreate) router.replace("/dashboard/tasks", { scroll: false }); }} onCreated={reload} />
 
       {activeTask && (
         <TaskDialogue
+          key={activeTask.id}
           open={!!activeTask}
           setOpen={(open) => {
             if (!open) {
@@ -102,6 +109,6 @@ export default function TasksClient({
           }}
         />
       )}
-    </div>
+    </WorkPage>
   );
 }

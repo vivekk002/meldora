@@ -40,7 +40,14 @@ export async function exchangeGitHubCode(code: string, verifier: string): Promis
   });
   if (!response.ok) throw new Error("GitHub authorization could not be completed");
   const result = await response.json() as OAuthTokenResponse;
-  if (!result.access_token || result.error) throw new Error("GitHub authorization was denied or expired");
+  if (!result.access_token || result.error) {
+    const knownErrors: Record<string, string> = {
+      incorrect_client_credentials: "GitHub rejected the app credentials",
+      bad_verification_code: "GitHub rejected the authorization code",
+      redirect_uri_mismatch: "GitHub rejected the callback URL",
+    };
+    throw new Error(knownErrors[result.error ?? ""] ?? "GitHub authorization was denied or expired");
+  }
   return result as OAuthTokenResponse & { access_token: string };
 }
 
@@ -62,16 +69,19 @@ export async function fetchGitHubUser(accessToken: string) {
   return githubRequest<GitHubUserData>("/user", accessToken);
 }
 
-export async function saveGitHubUserAuthorization(userId: string, githubUser: GitHubUserData, tokens: OAuthTokenResponse & { access_token: string }) {
-  const existing = await prisma.gitHubUserAuthorization.findUnique({ where: { userId } });
-  if (existing && existing.githubUserId !== String(githubUser.id)) {
-    throw new Error("A different GitHub account is already connected. Disconnect it before switching accounts.");
-  }
+export async function saveGitHubUserAuthorization(userId: string, githubUser: GitHubUserData, tokens: OAuthTokenResponse & { access_token: string }, attemptStateHash: string) {
   const accessRef = await putGitHubSecret(tokens.access_token);
   let refreshRef: string | null = null;
   try {
     if (tokens.refresh_token) refreshRef = await putGitHubSecret(tokens.refresh_token);
-    const updated = await prisma.gitHubUserAuthorization.upsert({
+    const { updated, existing } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      const attempt = await tx.gitHubConnectionAttempt.findFirst({ where: { stateHash: attemptStateHash, userId, flow: "USER_AUTHORIZATION", consumedAt: { not: null }, expiresAt: { gt: new Date() } }, select: { id: true } });
+      if (!attempt) throw new Error("GitHub authorization was cancelled or expired");
+      const existing = await tx.gitHubUserAuthorization.findUnique({ where: { userId } });
+      if (existing) await tx.$queryRaw`SELECT "id" FROM "GitHubUserAuthorization" WHERE "id" = ${existing.id} FOR UPDATE`;
+      if (existing && !existing.revokedAt && existing.githubUserId !== String(githubUser.id)) throw new Error("Disconnect the current GitHub account before switching accounts");
+      const updated = await tx.gitHubUserAuthorization.upsert({
       where: { userId },
       create: {
         userId,
@@ -86,6 +96,7 @@ export async function saveGitHubUserAuthorization(userId: string, githubUser: Gi
         revokedAt: null,
       },
       update: {
+        githubUserId: String(githubUser.id),
         githubLogin: githubUser.login,
         accessTokenSecretRef: accessRef,
         refreshTokenSecretRef: refreshRef,
@@ -96,6 +107,9 @@ export async function saveGitHubUserAuthorization(userId: string, githubUser: Gi
         revokedAt: null,
       },
     });
+      await tx.gitHubConnectionAttempt.delete({ where: { id: attempt.id } });
+      return { updated, existing };
+    });
     if (existing?.accessTokenSecretRef) await deleteGitHubSecret(existing.accessTokenSecretRef).catch(() => undefined);
     if (existing?.refreshTokenSecretRef) await deleteGitHubSecret(existing.refreshTokenSecretRef).catch(() => undefined);
     return updated;
@@ -104,6 +118,21 @@ export async function saveGitHubUserAuthorization(userId: string, githubUser: Gi
     if (refreshRef) await deleteGitHubSecret(refreshRef).catch(() => undefined);
     throw error;
   }
+}
+
+/** Disconnect this user only. Shared repository installations are left intact. */
+export async function disconnectGitHubUserAuthorization(userId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    await tx.gitHubConnectionAttempt.deleteMany({ where: { userId } });
+    const existing = await tx.gitHubUserAuthorization.findUnique({ where: { userId } });
+    if (!existing) return;
+    await tx.$queryRaw`SELECT "id" FROM "GitHubUserAuthorization" WHERE "id" = ${existing.id} FOR UPDATE`;
+    await tx.gitHubUserAuthorization.update({ where: { id: existing.id }, data: {
+      githubUserId: `disconnected:${existing.id}`, githubLogin: "", accessTokenSecretRef: "", refreshTokenSecretRef: null,
+      accessTokenExpiresAt: null, refreshTokenExpiresAt: null, scopes: [], verifiedAt: null, revokedAt: new Date(),
+    } });
+  });
 }
 
 export async function getGitHubUserAccessToken(authorization: {

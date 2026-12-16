@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -15,7 +15,8 @@ import {
 import { DatePicker } from "../ui/date-picker";
 import { TaskItem } from "@/types/types";
 import { TaskDocuments } from "@/components/documents/task-documents";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { Priority, TaskStatus } from "@prisma/client";
 
@@ -46,6 +47,14 @@ export default function TaskDialogue({
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    if (!editing || (title === task.title && description === (task.description ?? "") && priority === task.priority && status === task.status && (date?.toISOString() ?? null) === (task.dueDate ? new Date(task.dueDate).toISOString() : null))) return;
+    const guard = (event: Event) => { if (!window.confirm("Your task changes are not saved. Switch anyway?")) event.preventDefault(); };
+    window.addEventListener("meldora:before-context-change", guard);
+    return () => window.removeEventListener("meldora:before-context-change", guard);
+  }, [editing, title, description, priority, status, date, task]);
 
   if (!open) return null;
 
@@ -62,11 +71,13 @@ export default function TaskDialogue({
         method: "DELETE",
       });
       if (res.ok) {
+        setDeleteConfirmOpen(false);
         close();
         onDeleted();
       } else throw new Error((await res.json().catch(() => null))?.error || "Could not delete the task.");
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not delete the task.");
+      setDeleteConfirmOpen(false);
     } finally {
       setLoading(false);
     }
@@ -119,118 +130,124 @@ export default function TaskDialogue({
 
         {!editing ? (
           <>
-            <h2 className="text-xl font-bold mb-4 pr-6">{task.title}</h2>
-            <p className="text-muted-foreground mb-4">
+            <h2 className="break-words pr-6 text-xl font-semibold">{task.title}</h2>
+            <p className="mt-2 break-words whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
               {task.description ?? "No description"}
             </p>
-            <div className="flex justify-between mt-4 border-t pt-4">
-              <div className="flex flex-col gap-2 text-sm text-muted-foreground border-r pr-4">
-                <p>Status: {task.status.toLowerCase().replace(/_/g, " ")}</p>
-                <p>Priority: {task.priority.toLowerCase()}</p>
-                <p>
-                  Due Date:{" "}
-                  {task.dueDate
-                    ? format(new Date(task.dueDate), "MMM d, yyyy")
-                    : "No due date"}
-                </p>
-              </div>
-              <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-                <p>Created By: {task.creator.name ?? "Unknown"}</p>
-                <p>
-                  Created On:{" "}
-                  {format(new Date(task.createdAt), "MMM d, yyyy")}
-                </p>
-              </div>
-            </div>
+            <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-sm sm:grid-cols-2">
+              <div><dt className="text-xs text-muted-foreground">Status</dt><dd className="mt-0.5 capitalize">{task.status.toLowerCase().replace(/_/g, " ")}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Priority</dt><dd className="mt-0.5 capitalize">{task.priority.toLowerCase()}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Due date</dt><dd className="mt-0.5 tabular-nums">{task.dueDate ? format(new Date(task.dueDate), "MMM d, yyyy") : "No due date"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Created by</dt><dd className="mt-0.5 break-words">{task.creator.name ?? "Unknown"} · <span className="tabular-nums text-muted-foreground">{format(new Date(task.createdAt), "MMM d, yyyy")}</span></dd></div>
+            </dl>
             <TaskDocuments taskId={task.id} canWrite={canWrite} />
-            {canWrite && <div className="flex justify-end gap-2 mt-4">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setTitle(task.title);
-                  setDescription(task.description ?? "");
-                  setPriority(task.priority);
-                  setStatus(task.status);
-                  setDate(task.dueDate ? new Date(task.dueDate) : undefined);
-                  setEditing(true);
-                }}
-              >
-                Edit
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={handleDelete}
-                disabled={loading}
-              >
-                Delete
-              </Button>
-            </div>}
-            <Button variant="ghost" className="mt-3 w-full" onClick={close}>Close</Button>
+            <DialogFooter className="flex-wrap">
+              <Button variant="ghost" onClick={close}>Close</Button>
+              {canWrite && <>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setTitle(task.title);
+                    setDescription(task.description ?? "");
+                    setPriority(task.priority);
+                    setStatus(task.status);
+                    setDate(task.dueDate ? new Date(task.dueDate) : undefined);
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                  disabled={loading}
+                >
+                  Delete
+                </Button>
+              </>}
+            </DialogFooter>
           </>
         ) : (
-          <>
-            <h2 className="text-xl font-bold mb-4 pr-6">Edit Task</h2>
-            <div className="flex flex-col gap-4">
+          <form onSubmit={(event) => { event.preventDefault(); void handleSave(); }}>
+            <DialogHeader>
+              <h2 className="pr-6 text-xl font-semibold">Edit Task</h2>
+            </DialogHeader>
+            <div className="mt-4 flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <Label>Title</Label>
+                <Label htmlFor="edit-task-title">Title</Label>
                 <Input
+                  id="edit-task-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Task title"
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label>Description</Label>
-                <Input
+                <Label htmlFor="edit-task-description">Description</Label>
+                <textarea
+                  id="edit-task-description"
+                  rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Task description"
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 />
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Due Date</Label>
                 <DatePicker date={date} setDate={setDate} />
               </div>
-              <div className="flex flex-col gap-2">
-                <Label>Priority</Label>
-                <Select value={priority} onValueChange={(val) => setPriority(val as Priority)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="LOW">Low</SelectItem>
-                    <SelectItem value="MEDIUM">Medium</SelectItem>
-                    <SelectItem value="HIGH">High</SelectItem>
-                    <SelectItem value="URGENT">Urgent</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>Status</Label>
-                <Select value={status} onValueChange={(val) => setStatus(val as TaskStatus)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="TODO">Todo</SelectItem>
-                    <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
-                    <SelectItem value="IN_REVIEW">In Review</SelectItem>
-                    <SelectItem value="COMPLETED">Completed</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="edit-task-priority">Priority</Label>
+                  <Select value={priority} onValueChange={(val) => setPriority(val as Priority)}>
+                    <SelectTrigger id="edit-task-priority" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="LOW">Low</SelectItem>
+                      <SelectItem value="MEDIUM">Medium</SelectItem>
+                      <SelectItem value="HIGH">High</SelectItem>
+                      <SelectItem value="URGENT">Urgent</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="edit-task-status">Status</Label>
+                  <Select value={status} onValueChange={(val) => setStatus(val as TaskStatus)}>
+                    <SelectTrigger id="edit-task-status" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="TODO">Todo</SelectItem>
+                      <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                      <SelectItem value="IN_REVIEW">In Review</SelectItem>
+                      <SelectItem value="COMPLETED">Completed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-4">
-              <Button variant="outline" onClick={() => setEditing(false)}>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditing(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleSave} disabled={loading || !title.trim()}>
+              <Button type="submit" disabled={loading || !title.trim()}>
                 {loading ? "Saving..." : "Save"}
               </Button>
-            </div>
-          </>
+            </DialogFooter>
+          </form>
         )}
       </DialogContent>
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title="Delete task?"
+        description={`This permanently deletes “${task.title}” and removes its links to documents and decisions.`}
+        confirmLabel={loading ? "Deleting..." : "Delete task"}
+        busy={loading}
+        onConfirm={handleDelete}
+      />
     </Dialog>
   );
 }

@@ -20,10 +20,10 @@ export function ThemeToggle() {
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
       variant="ghost"
       size="icon"
-      className="size-10"
+      className="size-9 text-foreground/85 hover:text-foreground"
       aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
     >
-      {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
+      {resolvedTheme === "dark" ? <SunIcon className="size-5" /> : <MoonIcon className="size-5" />}
     </Button>
   );
 }

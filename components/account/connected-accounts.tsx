@@ -39,7 +39,7 @@ export function ConnectedAccounts() {
     finally { setBusy(false); }
   }
   if (!user) return null;
-  return <section className="space-y-4 rounded-lg border bg-card p-6">
+  return <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
     <h2 className="text-lg font-semibold">Connected accounts</h2>
     {providers.map((provider) => {
       const account = user.externalAccounts.find((item) => item.provider.replace(/^oauth_/, "") === provider.key);
@@ -47,13 +47,14 @@ export function ConnectedAccounts() {
         <span>{provider.name} · {account ? account.verification?.status === "verified" ? "Connected" : "Verification needed" : "Not connected"}</span>
         <span className="flex gap-2">
           {account?.verification?.status !== "verified" && account?.verification?.externalVerificationRedirectURL && <Button asChild type="button" size="sm" variant="outline"><a href={account.verification.externalVerificationRedirectURL.href}>Verify</a></Button>}
-          {account ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setRemoving(account)}>Disconnect</Button> : <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void add(provider.strategy)}>Connect</Button>}
+          {account ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { setMessage(""); setRemoving(account); }}>Disconnect</Button> : <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void add(provider.strategy)}>Connect</Button>}
         </span>
       </div>;
     })}
-    {message && <p role="status" className="text-sm">{message}</p>}
+    {message && !removing && <p role="status" className="text-sm">{message}</p>}
     <Dialog open={!!removing} onOpenChange={(open) => { if (!open && !busy) setRemoving(null); }}>
       <DialogContent><DialogHeader><DialogTitle>Disconnect account?</DialogTitle><DialogDescription>You may no longer be able to sign in with this provider.</DialogDescription></DialogHeader>
+        {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
         <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setRemoving(null)}>Cancel</Button><Button variant="destructive" disabled={busy} onClick={() => void remove()}>Disconnect</Button></DialogFooter>
       </DialogContent>
     </Dialog>

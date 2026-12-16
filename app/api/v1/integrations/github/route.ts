@@ -20,6 +20,7 @@ export async function GET() {
   if (!ctx) return NextResponse.json({ error: "Sign in and select a workspace" }, { status: 401 });
   const authorization = await prisma.gitHubUserAuthorization.findUnique({ where: { userId: ctx.userId } });
   if (!authorization || authorization.revokedAt) return NextResponse.json({ authorized: false, isAdmin: ctx.membership.role === "ADMIN" });
+  if (!authorization.accessTokenSecretRef.startsWith("encrypted:v1:")) return NextResponse.json({ authorized: false, isAdmin: ctx.membership.role === "ADMIN" });
   try {
     const token = await getGitHubUserAccessToken(authorization);
     const installations = await getUserGitHubInstallations(token);
