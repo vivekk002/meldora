@@ -1,8 +1,9 @@
+import { cache } from "react";
 import { auth as clerkAuth } from "@clerk/nextjs/server";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 
-export async function auth() {
+export const auth = cache(async () => {
   const { userId } = await clerkAuth();
   if (!userId) return null;
 
@@ -23,4 +24,4 @@ export async function auth() {
     logger.error("Failed to resolve authenticated Clerk user", { error });
     throw error;
   }
-}
+});
