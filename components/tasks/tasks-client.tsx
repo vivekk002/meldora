@@ -53,8 +53,8 @@ export default function TasksClient({
 
   return (
     <WorkPage>
-      <WorkPageHeader context={context} title="Tasks" description="Track the work in your project." actions={canWrite && <Button onClick={() => setAddOpen(true)}><Plus className="size-4" /> Add Task</Button>} />
-      <div>
+      <WorkPageHeader context={context} title="Tasks" description="Track the work in your project." actions={canWrite && <Button size="sm" className="h-9" onClick={() => setAddOpen(true)}><Plus className="size-4" /> Add Task</Button>} />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
         <Filters
           priority={priority}
           status={status}
@@ -62,6 +62,9 @@ export default function TasksClient({
           onStatusChange={(value) => navigate(0, priority, value)}
           onClear={() => navigate(0, "all", "all")}
         />
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {filtered.length} {filtered.length === 1 ? "task" : "tasks"}
+        </span>
       </div>
 
       {filtered.length === 0 ? (
@@ -69,7 +72,7 @@ export default function TasksClient({
           {priority !== "all" || status !== "all" ? <><p>No tasks match the current filters.</p><Button type="button" variant="link" className="mt-2 h-auto p-0" onClick={() => navigate(0, "all", "all")}>Clear filters</Button></> : page > 0 ? <p>No tasks on this page. Use Previous to go back.</p> : <p>{canWrite ? "No tasks yet. Create your first task to get started." : "No tasks yet. A project member can add tasks."}</p>}
         </div>
       ) : (
-        <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((task) => (
             <TaskCard
               key={task.id}

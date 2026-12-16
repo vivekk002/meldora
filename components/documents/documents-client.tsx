@@ -86,19 +86,34 @@ export default function DocumentsClient({
 
   return (
     <WorkPage>
-      <WorkPageHeader title="Documents" description="Keep project documents and supporting files together." actions={canWrite && <><input ref={fileInput} type="file" className="sr-only" tabIndex={-1} aria-label="Choose a file to upload" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} /><Button variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}><Upload className="size-4" /> {uploading ? "Uploading..." : "Upload file"}</Button><Button onClick={() => setCreateOpen(true)}>
+      <WorkPageHeader title="Documents" description="Keep project documents and supporting files together." actions={canWrite && <><input ref={fileInput} type="file" className="sr-only" tabIndex={-1} aria-label="Choose a file to upload" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} /><Button size="sm" variant="outline" className="h-9" disabled={uploading} onClick={() => fileInput.current?.click()}><Upload className="size-4" /> {uploading ? "Uploading..." : "Upload file"}</Button><Button size="sm" className="h-9" onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" /> New Document
         </Button></>} />
-      {canWrite && <p className="text-sm text-muted-foreground">Upload any file up to 10 MB. People with access to this project’s work can view it.</p>}
       {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
 
-      <form action="/dashboard/documents" className="flex flex-wrap items-end gap-4"><div className="w-full max-w-sm"><label htmlFor="document-search" className="text-sm font-medium">Search documents</label><Input id="document-search" name="q" type="search" className="mt-1" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title" /></div><div><label htmlFor="document-sort" className="text-sm font-medium">Sort by</label><NativeSelect id="document-sort" name="sort" value={sort} onChange={(event) => setSort(event.target.value)} wrapperClassName="mt-1"><option value="recent">Recently updated</option><option value="name">Name</option></NativeSelect></div><Button type="submit" variant="outline">Apply</Button></form>
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 sm:flex-row sm:items-end sm:justify-between">
+        <form action="/dashboard/documents" className="flex flex-1 flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 sm:max-w-xs">
+            <label htmlFor="document-search" className="text-xs font-medium text-muted-foreground">Search documents</label>
+            <Input id="document-search" name="q" type="search" className="mt-1 h-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title" />
+          </div>
+          <div>
+            <label htmlFor="document-sort" className="text-xs font-medium text-muted-foreground">Sort by</label>
+            <NativeSelect id="document-sort" name="sort" value={sort} onChange={(event) => setSort(event.target.value)} wrapperClassName="mt-1" className="h-9">
+              <option value="recent">Recently updated</option>
+              <option value="name">Name</option>
+            </NativeSelect>
+          </div>
+          <Button type="submit" size="sm" variant="outline" className="h-9">Apply</Button>
+        </form>
+        {canWrite && <p className="text-xs text-muted-foreground sm:pb-1.5">Uploads up to 10 MB are visible to project members.</p>}
+      </div>
       {documents.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">
           {initialQuery ? <><p>No documents match your search.</p><Link href="/dashboard/documents" className="mt-2 inline-block text-sm text-primary underline underline-offset-4">Clear search</Link></> : page > 0 ? <p>No documents on this page. Use Previous to go back.</p> : <p>{canWrite ? "No documents yet. Create a document or upload a file to get started." : "No documents yet. A project member can add documents."}</p>}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {documents.map((doc) => (
             <Card key={doc.id} className="transition-colors hover:border-primary/40">
               <CardHeader className="min-w-0">

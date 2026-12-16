@@ -5,7 +5,7 @@ import { announceContextChange } from "@/lib/context-change";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BookOpenCheck, Check, CheckSquare, ChevronsUpDown, FileText, FolderKanban, Github, History, Home, Mail, MessageSquare, Plus, Settings, Users } from "lucide-react";
+import { BookOpenCheck, Check, CheckSquare, ChevronsUpDown, FileText, FolderKanban, Github, Globe, History, Home, Layers, Mail, MessageSquare, Plus, Settings, Users } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, useSidebar } from "@/components/ui/sidebar";
@@ -80,8 +80,8 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
   });
 
   return <Sidebar>
-    <SidebarHeader className="gap-2 px-3 pb-3 pt-4">
-      <Link href="/dashboard" className="flex items-center gap-2 rounded-md px-1 pb-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setOpenMobile(false)} aria-label="Meldora home: all workspaces"><BrandLogo size="compact" markOnly /><span className="font-semibold text-foreground group-data-[collapsible=icon]:hidden">Meldora</span></Link>
+    <SidebarHeader className="gap-2.5 px-3 pb-3 pt-3.5">
+      <Link href="/dashboard" className="flex items-center gap-2 rounded-md px-1.5 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setOpenMobile(false)} aria-label="Meldora home: all workspaces"><BrandLogo size="compact" markOnly /><span className="font-semibold text-foreground group-data-[collapsible=icon]:hidden">Meldora</span></Link>
       <DropdownMenu>
         <DropdownMenuTrigger asChild><button type="button" aria-label={`Switch workspace${workspaceName ? `: ${workspaceName}` : ""}`} disabled={switching} className="flex w-full min-w-0 items-center gap-2 rounded-md border border-sidebar-border px-2 py-2 text-left hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"><span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary">{workspaceName?.charAt(0).toUpperCase() || "W"}</span><span className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden"><span className="block truncate text-sm font-medium">{workspaceName || "Choose a workspace"}</span><span className="block text-xs text-muted-foreground">Workspace</span></span><ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" /></button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64"><DropdownMenuLabel>Workspaces</DropdownMenuLabel>{workspaces.map((item) => <DropdownMenuItem key={item.id} disabled={switching} onSelect={() => void switchWorkspace(item.id)}><span className="min-w-0 flex-1 truncate">{item.name}</span>{item.id === activeWorkspaceId && <Check aria-label="Current workspace" className="size-4" />}</DropdownMenuItem>)}<DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setCreateWorkspaceOpen(true)}><Plus /> Create workspace</DropdownMenuItem></DropdownMenuContent>
@@ -89,7 +89,64 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
       {switchError && <p role="alert" className="text-xs text-destructive">{switchError}</p>}
     </SidebarHeader>
     <SidebarContent>
-      {pathname !== "/dashboard" && <>
+      {pathname === "/dashboard" ? <>
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-muted-foreground">Directory</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="All workspaces" isActive>
+                  <Link href="/dashboard" aria-current="page" onClick={() => setOpenMobile(false)}>
+                    <Layers className="size-4" />
+                    <span>All workspaces</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Your invitations">
+                  <Link href="/dashboard/invitations" onClick={() => setOpenMobile(false)}>
+                    <Mail className="size-4" />
+                    <span>Your invitations</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        {workspaceName && (
+          <SidebarGroup>
+            <SidebarGroupLabel className="text-muted-foreground">Active workspace</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild tooltip={`Open ${workspaceName}`}>
+                    <Link href="/dashboard/workspace" onClick={() => setOpenMobile(false)}>
+                      <Home className="size-4" />
+                      <span>{workspaceName}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild tooltip="Projects">
+                    <Link href="/dashboard/projects" onClick={() => setOpenMobile(false)}>
+                      <FolderKanban className="size-4" />
+                      <span>Projects</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild tooltip="Team">
+                    <Link href="/dashboard/team" onClick={() => setOpenMobile(false)}>
+                      <Users className="size-4" />
+                      <span>Team</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+      </> : <>
         {isProject && <SidebarGroup>
           <SidebarGroupLabel className="text-muted-foreground">Selected project</SidebarGroupLabel>
           <SidebarGroupContent><SidebarMenu>
@@ -133,7 +190,7 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
         </>}
       </>}
     </SidebarContent>
-    <SidebarFooter><SidebarMenu><SidebarMenuItem><SidebarMenuButton asChild tooltip="Account settings"><Link href="/dashboard/account" onClick={() => setOpenMobile(false)}><Settings /><span>Account settings</span></Link></SidebarMenuButton></SidebarMenuItem></SidebarMenu></SidebarFooter>
+    <SidebarFooter className="pb-3"><SidebarMenu><SidebarMenuItem><SidebarMenuButton asChild tooltip="Public website"><Link href="/" onClick={() => setOpenMobile(false)}><Globe /><span>Public website</span></Link></SidebarMenuButton></SidebarMenuItem><SidebarMenuItem><SidebarMenuButton asChild tooltip="Account settings" isActive={pathname === "/dashboard/account"}><Link href="/dashboard/account" aria-current={pathname === "/dashboard/account" ? "page" : undefined} onClick={() => setOpenMobile(false)}><Settings /><span>Account settings</span></Link></SidebarMenuButton></SidebarMenuItem></SidebarMenu></SidebarFooter>
     <CreateWorkspaceDialog open={createWorkspaceOpen} onOpenChange={setCreateWorkspaceOpen} />
   </Sidebar>;
 }

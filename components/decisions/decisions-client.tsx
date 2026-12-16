@@ -79,9 +79,9 @@ export default function DecisionsClient(props: Props) {
     finally { setBusy(false); }
   }
   return <WorkPage>
-    <WorkPageHeader context={props.workspaceName} title="Decisions" description="Keep the question, outcome, and reasoning together with the work they inform." actions={props.canWrite && <Button onClick={() => void create()} disabled={busy}><Plus className="size-4" /> New decision</Button>} />
+    <WorkPageHeader context={props.workspaceName} title="Decisions" description="Keep the question, outcome, and reasoning together with the work they inform." actions={props.canWrite && <Button size="sm" className="h-9" onClick={() => void create()} disabled={busy}><Plus className="size-4" /> New decision</Button>} />
     {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(16rem,21rem)_minmax(0,1fr)]">
       <section aria-label="Decision list" className="min-w-0 lg:sticky lg:top-20">
         <div className="mb-3 flex items-center justify-between text-sm"><h2 className="font-medium">Decision log</h2>{!loading && !listError && <span className="tabular-nums text-muted-foreground">{items.length}</span>}</div>
         <label htmlFor="decision-list-search" className="text-sm">Search decisions</label><Input id="decision-list-search" className="mb-3 mt-1" value={listQuery} maxLength={100} onChange={event => { setListQuery(event.target.value); setListPage(0); }} />
@@ -184,13 +184,13 @@ function DecisionDetail({ decision, defaultEditing = false, canWrite, members, o
     decision.question || decision.context || decision.alternatives.length > 0 || decision.outcome || decision.rationale,
   );
 
-  return <article className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-7">
-    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
+  return <article className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6">
+    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-muted-foreground">Decision record</p>
-        <h2 className="mt-1 break-words text-balance text-2xl font-semibold tracking-tight">{decision.title || "Untitled draft"}</h2>
+        <p className="text-xs font-medium text-muted-foreground">Decision record</p>
+        <h2 className="mt-0.5 break-words text-balance text-xl font-semibold tracking-tight">{decision.title || "Untitled draft"}</h2>
         {!showEditor && (
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="mt-4 grid gap-3 rounded-lg border border-border/70 bg-muted/20 p-3.5 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <dt className="text-xs text-muted-foreground">Owner</dt>
               <dd className="mt-0.5 font-medium text-foreground">{decision.owner?.name || "Unassigned"}</dd>

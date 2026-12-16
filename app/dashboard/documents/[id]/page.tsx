@@ -54,17 +54,21 @@ export default async function DocumentPage({
   const tasks = links.map((link) => link.task);
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6">
-      {editing ? <DocumentEditor
-        documentId={document.id}
-        initialTitle={document.title}
-        initialContent={document.content}
-        canWrite={canEdit}
-        author={document.author.name || "Unknown"}
-        updatedAt={document.updatedAt.toISOString()}
-      /> : <DocumentReader id={document.id} title={document.title} content={document.content} author={document.author.name || "Unknown"} updatedAt={document.updatedAt.toISOString()} canEdit={canEdit} />}
-      {attachment && <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5 sm:p-6" aria-label="Uploaded file"><div><h2 className="font-semibold">Uploaded file</h2><p className="mt-1 break-all text-sm tabular-nums text-muted-foreground">{attachment.fileName} · {(attachment.size / 1024 / 1024).toFixed(2)} MB</p></div><a href={`/api/v1/documents/${encodeURIComponent(document.id)}/attachment`} download className="inline-flex min-h-9 items-center rounded-md border px-3 py-1.5 text-sm font-medium text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">Download file</a></section>}
-      <RelatedWork documentId={document.id} tasks={tasks} decisions={document.decisionLinks.map(({ decision }) => decision)} canWrite={canWrite} />
+    <div className="grid w-full max-w-7xl min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,22rem)]">
+      <div className="min-w-0">
+        {editing ? <DocumentEditor
+          documentId={document.id}
+          initialTitle={document.title}
+          initialContent={document.content}
+          canWrite={canEdit}
+          author={document.author.name || "Unknown"}
+          updatedAt={document.updatedAt.toISOString()}
+        /> : <DocumentReader id={document.id} title={document.title} content={document.content} author={document.author.name || "Unknown"} updatedAt={document.updatedAt.toISOString()} canEdit={canEdit} />}
+      </div>
+      <aside aria-label="Document context" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
+        {attachment && <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 sm:p-5" aria-label="Uploaded file"><div className="min-w-0"><h2 className="text-sm font-semibold">Uploaded file</h2><p className="mt-1 break-all text-xs tabular-nums text-muted-foreground">{attachment.fileName} · {(attachment.size / 1024 / 1024).toFixed(2)} MB</p></div><a href={`/api/v1/documents/${encodeURIComponent(document.id)}/attachment`} download className="inline-flex min-h-9 items-center rounded-md border px-3 py-1.5 text-xs font-medium text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">Download file</a></section>}
+        <RelatedWork documentId={document.id} tasks={tasks} decisions={document.decisionLinks.map(({ decision }) => decision)} canWrite={canWrite} />
+      </aside>
     </div>
   );
 }

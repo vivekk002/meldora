@@ -345,7 +345,7 @@ export default function ChatClient({
 
 
   return (
-    <div className="flex h-[calc(100dvh-6.5rem)] min-h-80 min-w-0 overflow-hidden rounded-lg border bg-card sm:h-[calc(100dvh-7.5rem)]">
+    <div className="flex h-[calc(100dvh-6.25rem)] min-h-80 w-full max-w-7xl min-w-0 overflow-hidden rounded-xl border bg-card sm:h-[calc(100dvh-7rem)]">
       <div className={`${showChannels ? "flex w-full" : "hidden"} sm:flex sm:w-56 border-r flex-col shrink-0`}>
         <div className="border-b p-3">
           <h1 className="truncate text-sm font-semibold">{projectContextId ? "Project chat" : "Workspace chat"}</h1>

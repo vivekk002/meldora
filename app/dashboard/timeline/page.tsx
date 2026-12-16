@@ -84,14 +84,19 @@ export default async function TimelinePage() {
 
   return <WorkPage>
     <WorkPageHeader context={`${membership.workspace.name} / ${project.name}`} title="Context timeline" description="Follow decisions, linked work and pull requests in this project." />
-    <section aria-label="Recent project context">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-lg font-medium">Recent activity</h2><p className="text-xs tabular-nums text-muted-foreground">Showing up to 50 recent recorded events</p></div>
-      <p className="mt-2 text-pretty text-sm text-muted-foreground">Titles reflect the current source. Removed links and deleted work are not shown. GitHub activity requires your current repository access.</p>
-      {visible.length === 0 ? <div className="mt-6 rounded-lg border border-dashed bg-card p-8"><h3 className="font-medium">No recorded activity yet</h3><p className="mt-2 text-sm text-muted-foreground">Activity will appear here as your team creates or changes project work.</p></div> : <ol className="mt-5 border-l border-border pl-5 sm:ml-2 sm:pl-7">
-        {visible.map((entry) => <li key={entry.id} className="group relative border-b border-border py-5 first:pt-1 last:border-0">
-          <span aria-hidden="true" className="absolute -left-[25px] top-7 size-2 rounded-full bg-primary ring-4 ring-background group-first:top-3 sm:-left-[33px]" />
+    <section aria-label="Recent project context" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3.5">
+        <div>
+          <h2 className="text-base font-semibold">Recent activity</h2>
+          <p className="mt-0.5 text-pretty text-xs text-muted-foreground">Titles reflect the current source. Removed links and deleted work are not shown. GitHub activity requires your current repository access.</p>
+        </div>
+        <p className="text-xs tabular-nums text-muted-foreground">Showing up to 50 recent recorded events</p>
+      </div>
+      {visible.length === 0 ? <div className="mt-5 rounded-lg border border-dashed bg-background/40 p-6"><h3 className="text-sm font-medium">No recorded activity yet</h3><p className="mt-1.5 text-xs text-muted-foreground">Activity will appear here as your team creates or changes project work.</p></div> : <ol className="mt-5 border-l border-border pl-5 sm:ml-2 sm:pl-7">
+        {visible.map((entry) => <li key={entry.id} className="group relative border-b border-border/70 py-4 first:pt-1 last:border-0 last:pb-1">
+          <span aria-hidden="true" className="absolute -left-[25px] top-6 size-2 rounded-full bg-primary ring-4 ring-card group-first:top-3 sm:-left-[33px]" />
           <div className="flex flex-wrap justify-between gap-x-4 gap-y-1"><p className="text-sm"><span className="font-medium">{entry.actor}</span> <span className="text-muted-foreground">{entry.action}</span></p><time className="text-xs tabular-nums text-muted-foreground" dateTime={entry.at.toISOString()}>{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(entry.at)} UTC</time></div>
-          <p className="mt-2 break-words text-sm"><Link className="font-medium text-primary underline underline-offset-4" href={entry.href}>{entry.source}</Link>{entry.related && <> <span className="text-muted-foreground">linked to</span> <Link className="font-medium text-primary underline underline-offset-4" href={entry.related.href}>{entry.related.title}</Link></>}</p>
+          <p className="mt-1.5 break-words text-sm"><Link className="font-medium text-primary underline underline-offset-4" href={entry.href}>{entry.source}</Link>{entry.related && <> <span className="text-muted-foreground">linked to</span> <Link className="font-medium text-primary underline underline-offset-4" href={entry.related.href}>{entry.related.title}</Link></>}</p>
         </li>)}
       </ol>}
     </section>
