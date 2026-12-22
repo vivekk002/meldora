@@ -13,9 +13,11 @@ import {
 } from "@/components/ui/popover";
 
 export function DatePicker({
+  id,
   date,
   setDate,
 }: {
+  id: string;
   date: Date | undefined;
   setDate: (date: Date | undefined) => void;
 }) {
@@ -25,6 +27,8 @@ export function DatePicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
+          type="button"
           variant="outline"
           data-empty={!date}
           className="data-[empty=true]:text-muted-foreground w-full justify-start text-left font-normal"

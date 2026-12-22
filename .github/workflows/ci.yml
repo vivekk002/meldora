@@ -16,11 +16,15 @@ jobs:
       NEXTAUTH_SECRET: ci-only-not-a-secret
     steps:
       - uses: actions/checkout@v4
+      - name: Verify applied migration bytes
+        run: echo '6bec9ba13d405a07875d175c12e9c86ec7a25cb4b231707d54ac3d4c495f7f63  prisma/migrations/20261213160000_default_chats/migration.sql' | sha256sum --check -
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - run: npx prisma generate
       - name: Lint
         run: npm run lint

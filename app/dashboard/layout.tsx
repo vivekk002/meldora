@@ -62,7 +62,7 @@ export default async function DashboardLayout({
 
   return (
     <ClerkProvider><div className="relative">
-      <DashboardShell username={session.user.name || ""} role={active?.role} activeWorkspaceId={active?.workspaceId} workspaces={memberships.map((membership) => membership.workspace)} activeProjectId={project?.id} projects={projects} chatProject={chatProject} chatProjects={chatProjects}>
+      <DashboardShell userId={session.user.id} username={session.user.name || ""} role={active?.role} activeWorkspaceId={active?.workspaceId} workspaces={memberships.map((membership) => membership.workspace)} activeProjectId={project?.id} projects={projects} chatProject={chatProject} chatProjects={chatProjects}>
         {children}
       </DashboardShell>
     </div></ClerkProvider>

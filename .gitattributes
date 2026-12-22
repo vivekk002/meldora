@@ -1,0 +1,2 @@
+# Preserve the exact bytes of this already-applied migration, including its mixed line endings.
+prisma/migrations/20261213160000_default_chats/migration.sql -text whitespace=cr-at-eol

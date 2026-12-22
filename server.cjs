@@ -21,7 +21,10 @@ const app = next({ dev, hostname, port, httpServer: nextUpgradeServer });
 const handle = app.getRequestHandler();
 const server = createServer((request, response) => handle(request, response));
 const realtime = attachRealtime(server);
+const { startReviewEmails } = require("./realtime/email.cjs");
+let reviewEmails;
 let githubRecovery;
+const errorType = error => error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error.name) ? error.name : "UnknownError";
 
 async function start() {
   await app.prepare();
@@ -31,6 +34,7 @@ async function start() {
   server.listen(port, hostname, () => {
     console.log(`Meldora listening at http://${hostname}:${port} (${dev ? "development" : "production"})`);
     if (seoAudit) console.log("Local SEO audit mode: public pages are indexable only on localhost:3001.");
+    if (!seoAudit) reviewEmails = startReviewEmails(globalThis.prisma);
     githubRecovery = startGitHubRecovery(globalThis.prisma);
   });
 }
@@ -50,12 +54,12 @@ async function shutdown(signal) {
   }, 10_000);
 
   try {
-    await githubRecovery?.close();
+    await Promise.all([githubRecovery?.close(), reviewEmails?.close()]);
     await Promise.allSettled([realtime.close(), app.close?.()]);
     clearTimeout(forceExit);
     process.exit(0);
   } catch (error) {
-    console.error("Error while closing Meldora", error);
+    console.error("Error while closing Meldora", errorType(error));
     clearTimeout(forceExit);
     process.exit(1);
   }
@@ -65,7 +69,7 @@ process.once("SIGINT", () => void shutdown("SIGINT"));
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
 start().catch(async (error) => {
-  console.error("Unable to start Meldora", error);
+  console.error("Unable to start Meldora", errorType(error));
   try {
     await realtime.close();
   } finally {

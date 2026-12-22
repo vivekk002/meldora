@@ -3,6 +3,8 @@ import { auth } from "@/lib/auth";
 import { ACTIVE_WORKSPACE_COOKIE, getActiveWorkspace } from "@/lib/active-workspace";
 import { ACTIVE_PROJECT_COOKIE, getActiveProject, projectPermissionScope } from "@/lib/active-project";
 import { prisma } from "@/lib/prisma";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 export async function GET() {
   const session = await auth();
@@ -16,8 +18,10 @@ export async function GET() {
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = await request.json().catch(() => null);
-  if (!body || typeof body.workspaceId !== "string" || !body.workspaceId || body.workspaceId.length > 128 || (body.projectId !== null && (typeof body.projectId !== "string" || !body.projectId || body.projectId.length > 128)) || !["view_work", "view_chat"].includes(body.permission)) return NextResponse.json({ error: "Invalid context" }, { status: 400 });
+  const input = await readBoundedJson(request, SMALL_JSON_BODY_MAX_BYTES);
+  if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  const body = ("value" in input ? input.value : null) as { workspaceId?: unknown; projectId?: unknown; permission?: unknown } | null;
+  if (!body || typeof body.workspaceId !== "string" || !body.workspaceId || body.workspaceId.length > 128 || (body.projectId !== null && (typeof body.projectId !== "string" || !body.projectId || body.projectId.length > 128)) || typeof body.permission !== "string" || !["view_work", "view_chat"].includes(body.permission)) return NextResponse.json({ error: "Invalid context" }, { status: 400 });
   const membership = await prisma.workspaceMember.findUnique({ where: { userId_workspaceId: { userId: session.user.id, workspaceId: body.workspaceId } }, select: { workspaceId: true } });
   if (!membership) return NextResponse.json({ error: "Workspace unavailable" }, { status: 404 });
   if (body.projectId) {

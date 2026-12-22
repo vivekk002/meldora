@@ -3,6 +3,19 @@ const { createSign } = require("node:crypto");
 
 const intervalMs = 15 * 60 * 1000;
 const horizonMs = 7 * 24 * 60 * 60 * 1000;
+const knownRecoveryErrors = new Set([
+  "Invalid GitHub path", "Unexpected GitHub delivery response", "Unexpected installation response",
+  "Installation token unavailable", "Unexpected repository response", "Repository list changed during reconciliation",
+  "Incomplete repository response", "Repository list exceeds reconciliation limit",
+  "GitHub App ID or private key is not configured",
+]);
+
+function recoveryError(error) {
+  if (error && Number.isInteger(error.status) && error.status >= 400 && error.status <= 599) return `GitHub API returned ${error.status}`;
+  if (error instanceof Error && knownRecoveryErrors.has(error.message)) return error.message;
+  if (error instanceof Error && error.name === "TimeoutError") return "GitHub request timed out";
+  return "Unexpected recovery error";
+}
 
 function appJwt() {
   const id = process.env.GITHUB_APP_ID;
@@ -23,7 +36,7 @@ async function github(path, token, init = {}) {
     headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2026-03-10", ...(init.body ? { "Content-Type": "application/json" } : {}) },
     signal: AbortSignal.timeout(15000),
   });
-  if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`GitHub API returned ${response.status}`), { status: response.status });
   return response;
 }
 
@@ -58,7 +71,7 @@ async function retryDeliveries(prisma, jwt) {
         await github(`/app/hook/deliveries/${delivery.id}/attempts`, jwt, { method: "POST" });
         await prisma.$executeRaw`UPDATE "GitHubWebhookRecovery" SET "lastError" = NULL, "updatedAt" = ${new Date()} WHERE "deliveryGuid" = ${guid}`;
       } catch (error) {
-        const message = error instanceof Error ? error.message.slice(0, 500) : "Redelivery request failed";
+        const message = recoveryError(error);
         await prisma.$executeRaw`UPDATE "GitHubWebhookRecovery" SET "lastError" = ${message}, "updatedAt" = ${new Date()} WHERE "deliveryGuid" = ${guid}`;
       }
     }
@@ -70,16 +83,36 @@ async function retryDeliveries(prisma, jwt) {
 }
 
 async function reconcileAccess(prisma, jwt) {
-  const installations = await prisma.gitHubInstallation.findMany({ where: { connections: { some: { status: "CONNECTED" } } }, select: { id: true, githubInstallationId: true } });
+  const installations = await prisma.gitHubInstallation.findMany({
+    where: { connections: { some: { status: "CONNECTED" } } },
+    select: { id: true, githubInstallationId: true, updatedAt: true, connections: { where: { status: "CONNECTED" }, select: { id: true, updatedAt: true } } },
+  });
   for (const installation of installations) {
     try {
       const checkStartedAt = new Date();
-      const details = await (await github(`/app/installations/${installation.githubInstallationId}`, jwt)).json();
-      if (details.suspended_at) {
-        await prisma.$transaction([
-          prisma.gitHubInstallation.update({ where: { id: installation.id }, data: { suspendedAt: new Date(details.suspended_at), lastSyncedAt: new Date() } }),
-          prisma.workspaceGitHubConnection.updateMany({ where: { installationId: installation.id, status: "CONNECTED" }, data: { status: "ACCESS_LOST" } }),
-        ]);
+      const mappings = await prisma.workspaceGitHubRepository.findMany({
+        where: { installationId: installation.id, status: "ACTIVE" },
+        select: { id: true, updatedAt: true, repository: { select: { githubRepositoryId: true } } },
+      });
+      const response = await github(`/app/installations/${installation.githubInstallationId}`, jwt).catch(error => {
+        if (error.status === 404) return null;
+        throw error;
+      });
+      const details = response ? await response.json() : null;
+      if (response && String(details?.id) !== installation.githubInstallationId) throw new Error("Unexpected installation response");
+      if (!response || details.suspended_at) {
+        // A missed deletion or suspension must not leave a connection active.
+        // Skip installations that were reconnected after this request started.
+        await prisma.$transaction(async tx => {
+          const changed = await tx.gitHubInstallation.updateMany({
+            where: { id: installation.id, updatedAt: installation.updatedAt },
+            data: { suspendedAt: response ? new Date(details.suspended_at) : checkStartedAt, lastSyncedAt: new Date() },
+          });
+          if (changed.count && installation.connections.length) await tx.workspaceGitHubConnection.updateMany({
+            where: { installationId: installation.id, status: "CONNECTED", OR: installation.connections.map(connection => ({ id: connection.id, updatedAt: connection.updatedAt })) },
+            data: { status: "ACCESS_LOST" },
+          });
+        });
         continue;
       }
       const tokenResponse = await github(`/app/installations/${installation.githubInstallationId}/access_tokens`, jwt, { method: "POST", body: "{}" });
@@ -88,21 +121,24 @@ async function reconcileAccess(prisma, jwt) {
       const ids = new Set();
       const repositories = new Map();
       let complete = false;
+      let expectedCount;
       for (let page = 1; page <= 20; page++) {
         const data = await (await github(`/installation/repositories?per_page=100&page=${page}`, token)).json();
-        if (!Array.isArray(data.repositories)) throw new Error("Unexpected repository response");
+        if (!Array.isArray(data.repositories) || !Number.isSafeInteger(data.total_count) || data.total_count < 0) throw new Error("Unexpected repository response");
+        expectedCount ??= data.total_count;
+        if (data.total_count !== expectedCount) throw new Error("Repository list changed during reconciliation");
         for (const repository of data.repositories) {
-          if (Number.isSafeInteger(repository.id)) {
+          if (Number.isSafeInteger(repository.id) && repository.id > 0) {
             ids.add(String(repository.id));
             repositories.set(String(repository.id), repository);
           }
         }
-        if (data.repositories.length < 100) { complete = true; break; }
+        if (ids.size === expectedCount) { complete = true; break; }
+        if (data.repositories.length < 100) throw new Error("Incomplete repository response");
       }
       if (!complete) throw new Error("Repository list exceeds reconciliation limit");
-      const mappings = await prisma.workspaceGitHubRepository.findMany({ where: { installationId: installation.id, status: "ACTIVE" }, select: { id: true, repository: { select: { githubRepositoryId: true } } } });
-      const missing = mappings.filter((mapping) => !ids.has(mapping.repository.githubRepositoryId)).map((mapping) => mapping.id);
-      if (missing.length) await prisma.workspaceGitHubRepository.updateMany({ where: { id: { in: missing }, status: "ACTIVE", installationId: installation.id, updatedAt: { lte: checkStartedAt } }, data: { status: "ACCESS_LOST", lastCheckedAt: new Date() } });
+      const missing = mappings.filter((mapping) => !ids.has(mapping.repository.githubRepositoryId));
+      if (missing.length) await prisma.workspaceGitHubRepository.updateMany({ where: { OR: missing.map(mapping => ({ id: mapping.id, updatedAt: mapping.updatedAt })), status: "ACTIVE", installationId: installation.id }, data: { status: "ACCESS_LOST", lastCheckedAt: new Date() } });
       const references = await prisma.gitHubPullRequestReference.findMany({ where: { repositoryMapping: { installationId: installation.id, status: "ACTIVE", connection: { status: "CONNECTED" } } }, select: { id: true, number: true, githubPullRequestId: true, repositoryMapping: { select: { repository: { select: { githubRepositoryId: true } } } } } });
       for (const reference of references) {
         const repository = repositories.get(reference.repositoryMapping.repository.githubRepositoryId);
@@ -114,12 +150,12 @@ async function reconcileAccess(prisma, jwt) {
           const dateOrNull = (value) => typeof value === "string" && !Number.isNaN(Date.parse(value)) ? new Date(value) : null;
           await prisma.gitHubPullRequestReference.updateMany({ where: { id: reference.id, repositoryMapping: { status: "ACTIVE", connection: { status: "CONNECTED" } }, OR: [{ updatedAt: null }, { updatedAt: { lt: updated } }] }, data: { title: pull.title, state: pull.state, htmlUrl: pull.html_url, isDraft: Boolean(pull.draft), updatedAt: updated, closedAt: dateOrNull(pull.closed_at), mergedAt: dateOrNull(pull.merged_at), lastSyncedAt: new Date() } });
         } catch (error) {
-          console.error(`GitHub pull request reconciliation failed: ${error instanceof Error ? error.message : "unknown error"}`);
+          console.error(`GitHub pull request reconciliation failed: ${recoveryError(error)}`);
         }
       }
       await prisma.gitHubInstallation.update({ where: { id: installation.id }, data: { lastSyncedAt: new Date() } });
     } catch (error) {
-      console.error(`GitHub access reconciliation failed for an installation: ${error instanceof Error ? error.message : "unknown error"}`);
+      console.error(`GitHub access reconciliation failed for an installation: ${recoveryError(error)}`);
     }
   }
 }
@@ -135,9 +171,9 @@ function startGitHubRecovery(prisma) {
     if (stopped || running) return;
     running = (async () => {
       const jwt = appJwt();
-      try { await retryDeliveries(prisma, jwt); } catch (error) { console.error("GitHub webhook recovery failed:", error instanceof Error ? error.message : "unknown error"); }
+      try { await retryDeliveries(prisma, jwt); } catch (error) { console.error("GitHub webhook recovery failed:", recoveryError(error)); }
       if (!stopped) await reconcileAccess(prisma, jwt);
-    })().catch((error) => console.error("GitHub recovery failed:", error instanceof Error ? error.message : "unknown error")).finally(() => { running = null; });
+    })().catch((error) => console.error("GitHub recovery failed:", recoveryError(error))).finally(() => { running = null; });
   };
   const timer = setInterval(run, intervalMs);
   timer.unref();
@@ -145,4 +181,4 @@ function startGitHubRecovery(prisma) {
   return { close: async () => { stopped = true; clearInterval(timer); if (running) await running; } };
 }
 
-module.exports = { startGitHubRecovery };
+module.exports = { startGitHubRecovery, retryDeliveries, reconcileAccess };

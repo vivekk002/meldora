@@ -6,6 +6,8 @@ export interface ThemeProviderProps extends NextThemesProviderProps {
 }
 
 export interface TaskItem {
+  assignees?: { userId: string; user: { name: string | null } }[];
+  version: number;
   id: string;
   title: string;
   description: string | null;

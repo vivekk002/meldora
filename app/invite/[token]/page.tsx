@@ -1,3 +1,4 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -12,12 +13,12 @@ export default async function InvitePage({
 
   const session = await auth();
   if (!session?.user) {
-    redirect("/login");
+    redirect(`/login?return_to=${encodeURIComponent(`/invite/${token}`)}`);
   }
 
   const invitation = await prisma.invitation.findUnique({
     where: { token },
-    include: { workspace: true },
+    include: { workspace: true, projectRole: { select: { name: true, project: { select: { name: true } } } } },
   });
 
   if (!invitation || invitation.expiresAt < new Date()) {
@@ -32,11 +33,15 @@ export default async function InvitePage({
     invitation.email.toLowerCase() === session.user.email?.toLowerCase();
 
   return (
-    <AcceptInvite
-      token={token}
-      workspaceName={invitation.workspace.name}
-      email={invitation.email}
-      emailMatch={emailMatch}
-    />
+    <ClerkProvider>
+      <AcceptInvite
+        token={token}
+        workspaceName={invitation.workspace.name}
+        email={invitation.email}
+        emailMatch={emailMatch}
+        projectRole={invitation.projectRole}
+        workspaceRole={invitation.role}
+      />
+    </ClerkProvider>
   );
 }

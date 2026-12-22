@@ -51,7 +51,7 @@ export default function PrivacyPolicyPage() {
         <section className="mt-12 space-y-4 border-t border-border pt-8">
           <h2 className="text-2xl font-semibold tracking-tight">3. Cookies and browser storage</h2>
           <p className="leading-7 text-muted-foreground">
-            Meldora uses essential cookies and browser storage to maintain active sign-in sessions, remember workspace selections, and preserve display preferences. We do not sell personal information or place third-party advertising trackers.
+            Meldora uses essential cookies and browser storage to maintain active sign-in sessions, remember workspace selections, and preserve display preferences. During editing, this tab can keep a recovery copy of unsaved decision text in session storage. Browser-local markers help count first project access and weekly use of linked decisions. We do not sell personal information or place third-party advertising trackers.
           </p>
         </section>
 

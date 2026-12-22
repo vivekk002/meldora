@@ -1,6 +1,7 @@
 "use client";
 
 import { useReverification, useUser } from "@clerk/nextjs";
+import { newPasswordMinimum } from "@/lib/validation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,7 +86,7 @@ export default function AccountPage() {
           <form action={changePassword} className="space-y-4 rounded-xl border border-border bg-card p-5">
             <h2 className="text-base font-semibold">Password</h2>
             {user.passwordEnabled && <div className="space-y-2"><label htmlFor="currentPassword" className="text-sm font-medium">Current password</label><Input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" required /></div>}
-            <div className="space-y-2"><label htmlFor="newPassword" className="text-sm font-medium">New password</label><Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={8} required /></div>
+            <div className="space-y-2"><label htmlFor="newPassword" className="text-sm font-medium">New password</label><Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={newPasswordMinimum} required /></div>
             <Button type="submit" size="sm" disabled={saving}>{user.passwordEnabled ? "Update password" : "Set password"}</Button>
           </form>
         </div>

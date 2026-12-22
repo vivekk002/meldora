@@ -1,10 +1,12 @@
 type LogLevel = "info" | "warn" | "error";
 
-function serialize(value: unknown): unknown {
-  if (value instanceof Error) {
-    return { name: value.name, message: value.message, stack: value.stack };
-  }
-  return value;
+function errorSummary(value: unknown) {
+  if (!(value instanceof Error)) return { name: "UnknownError" };
+  const name = /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(value.name) ? value.name : "Error";
+  const code = "code" in value && typeof value.code === "string" && /^(?:P\d{4}|E[A-Z0-9_]{2,31})$/.test(value.code)
+    ? value.code
+    : undefined;
+  return { name, ...(code ? { code } : {}) };
 }
 
 function write(
@@ -18,7 +20,7 @@ function write(
     message,
   };
   for (const [key, value] of Object.entries(context)) {
-    entry[key] = serialize(value);
+    entry[key] = value instanceof Error || key === "error" ? errorSummary(value) : value;
   }
   const line = JSON.stringify(entry);
   if (level === "error") console.error(line);

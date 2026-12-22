@@ -89,7 +89,11 @@ export default function DocumentEditor({
     onSelectionUpdate: () => setSelectionVersion((value) => value + 1),
     editorProps: {
       attributes: {
-        class: "prose prose-sm max-w-none min-h-[60vh] p-5 sm:p-8 focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[60vh]",
+        role: "textbox",
+        "aria-label": "Document content",
+        "aria-multiline": "true",
+        "aria-readonly": String(!canWrite),
+        class: "prose prose-sm max-w-none min-h-[60vh] p-5 sm:p-8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[60vh]",
       },
     },
   });

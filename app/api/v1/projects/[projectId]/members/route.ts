@@ -6,6 +6,8 @@ import { getActiveWorkspace } from "@/lib/active-workspace";
 import { addProjectMember, changeProjectMemberRole, removeProjectMember, InvalidProjectMembers, ProjectNotFound } from "@/lib/project-service";
 import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { logger } from "@/lib/logger";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 const bodySchema = z.object({ userId: z.string().min(1).max(128), roleId: z.string().min(1).max(128).optional() });
 type Context = { params: Promise<{ projectId: string }> };
@@ -16,7 +18,9 @@ async function mutate(request: Request, context: Context, operation: "add" | "re
   const workspace = await getActiveWorkspace(session.user.id);
   if (!workspace) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
   const { projectId } = await context.params;
-  const body = bodySchema.safeParse(await request.json().catch(() => null));
+  const input = await readBoundedJson(request, SMALL_JSON_BODY_MAX_BYTES);
+  if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  const body = bodySchema.safeParse("value" in input ? input.value : null);
   if (!body.success || !projectId || projectId.length > 128 || (operation === "change" && !body.data.roleId)) return NextResponse.json({ error: "Invalid project, member or role" }, { status: 400 });
   try {
     if (operation === "remove") await removeProjectMember(session.user.id, workspace.workspaceId, projectId, body.data.userId);

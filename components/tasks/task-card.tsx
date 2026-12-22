@@ -25,10 +25,14 @@ const STATUS_VARIANT: Record<string, "success" | "warning" | "secondary" | "outl
   TODO: "outline",
 };
 
+import { assignedNames, type AssigneeOption } from "./assignees";
+
 export default function TaskCard({
+  members,
   task,
   onClick,
 }: {
+  members: AssigneeOption[];
   task: TaskItem;
   onClick: () => void;
 }) {
@@ -48,6 +52,7 @@ export default function TaskCard({
         <CardDescription className="line-clamp-2 break-words text-pretty">
           {task.description ?? "No description"}
         </CardDescription>
+        <p className="mt-3 truncate text-xs font-medium">{assignedNames(task, members)}</p>
       </CardContent>
       <CardFooter className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <div className="flex items-center text-muted-foreground">

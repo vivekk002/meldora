@@ -1,5 +1,7 @@
 "use client";
 
+import { trackFunnelEvent } from "@/lib/analytics";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -67,6 +69,7 @@ export default function DocumentsClient({
       const response = await fetch("/api/v1/documents/upload", { method: "POST", body: form });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Unable to upload the file.");
+      trackFunnelEvent("activation_milestone", { kind: "document" });
       router.push(`/dashboard/documents/${encodeURIComponent(body.id)}`);
     } catch (err) { setUploadError(err instanceof Error ? err.message : "Unable to upload the file."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
@@ -129,7 +132,7 @@ export default function DocumentsClient({
               <CardContent className="mt-auto">
                 <div className="flex items-center gap-2">
                   <Avatar className="size-6">
-                    <AvatarImage src={doc.author.image ?? undefined} />
+                    <AvatarImage src={doc.author.image ?? undefined} alt="" />
                     <AvatarFallback className="text-xs">
                       {(doc.author.name ?? "?").charAt(0).toUpperCase()}
                     </AvatarFallback>

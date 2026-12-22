@@ -17,6 +17,6 @@ const fields = {
   links: z.array(decisionLinkSchema).max(100).refine((links) => new Set(links.map((link) => `${link.type}:${link.targetId}`)).size === links.length, "Links must be unique").optional(),
 };
 export const createDecisionSchema = z.object(fields).strict();
-export const updateDecisionSchema = z.object({ ...fields, status: z.enum(["DRAFT", "DECIDED", "SUPERSEDED"]).optional(), replacementId: id.optional(), expectedVersion: z.number().int().nonnegative() }).strict();
+export const updateDecisionSchema = z.object({ ...fields, reviewed: z.literal(true).optional(), status: z.enum(["DRAFT", "DECIDED", "SUPERSEDED"]).optional(), replacementId: id.optional(), expectedVersion: z.number().int().nonnegative() }).strict();
 export type CreateDecisionInput = z.infer<typeof createDecisionSchema>;
 export type UpdateDecisionInput = z.infer<typeof updateDecisionSchema>;

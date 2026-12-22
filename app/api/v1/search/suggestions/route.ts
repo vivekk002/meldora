@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { getActiveProject } from "@/lib/active-project";
-import { searchProjectWork } from "@/lib/project-search";
+import { searchHref, searchProjectWork } from "@/lib/project-search";
 import { logger } from "@/lib/logger";
 
 export async function GET(request: Request) {
@@ -14,16 +14,8 @@ export async function GET(request: Request) {
   const membership = await getActiveWorkspace(session.user.id);
   const project = membership && await getActiveProject(session.user.id, membership.workspaceId);
   if (!membership || !project) return NextResponse.json({ workspaceId: membership?.workspaceId ?? null, projectId: null, items: [] }, { headers: { "Cache-Control": "private, no-store" } });
-  const results = await searchProjectWork(session.user.id, membership.workspaceId, project.id, query);
-  const normalized = query.toLocaleLowerCase();
-  const items = [
-    ...results.decisions.map(item => ({ ...item, type: "Decision" as const, href: `/dashboard/decisions?decision=${encodeURIComponent(item.id)}` })),
-    ...results.tasks.map(item => ({ ...item, type: "Task" as const, href: `/dashboard/tasks?task=${encodeURIComponent(item.id)}` })),
-    ...results.documents.map(item => ({ ...item, type: "Document" as const, href: `/dashboard/documents/${encodeURIComponent(item.id)}` })),
-  ].sort((a, b) => {
-    const rank = (title: string) => title.toLocaleLowerCase().startsWith(normalized) ? 0 : title.toLocaleLowerCase().includes(normalized) ? 1 : 2;
-    return rank(a.title) - rank(b.title);
-  }).slice(0, 6);
+  const results = await searchProjectWork({ userId: session.user.id, workspaceId: membership.workspaceId, projectId: project.id, query, take: 6, mode: "suggestions" });
+  const items = results.map(hit => ({ id: hit.id, title: hit.title, type: hit.type, href: searchHref(hit) }));
   return NextResponse.json({ workspaceId: membership.workspaceId, projectId: project.id, items }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     // Avoid logging request URLs or database messages that may contain search terms.

@@ -20,7 +20,7 @@ export default async function TeamPage() {
 
   const isAdmin = membership.role === "ADMIN";
 
-  const [members, invitations] = await Promise.all([
+  const [members, invitations, projects] = await Promise.all([
     prisma.workspaceMember.findMany({
       where: { workspaceId: membership.workspaceId, workspace: authorizedWorkspaceWhere(session.user.id, "read") },
       include: {
@@ -36,8 +36,17 @@ export default async function TeamPage() {
           },
           orderBy: { createdAt: "desc" },
           take: 100,
+          include: { projectRole: { select: { name: true, project: { select: { name: true } } } } },
         })
       : Promise.resolve([]),
+    isAdmin ? prisma.project.findMany({
+      where: { workspaceId: membership.workspaceId, workspace: { members: { some: { userId: session.user.id, role: "ADMIN" } } } },
+      select: { id: true, name: true, roles: {
+        select: { id: true, name: true, permissions: true },
+        orderBy: { name: "asc" },
+      } },
+      orderBy: { name: "asc" },
+    }) : Promise.resolve([]),
   ]);
 
   const serializedMembers = members.map((m) => ({
@@ -57,6 +66,7 @@ export default async function TeamPage() {
     id: inv.id,
     email: inv.email,
     role: inv.role,
+    projectRole: inv.projectRole,
     token: inv.expiresAt.getTime() > now ? inv.token : null,
     expiresAt: inv.expiresAt.toISOString(),
     isExpired: inv.expiresAt.getTime() <= now,
@@ -67,6 +77,7 @@ export default async function TeamPage() {
       workspaceName={membership.workspace.name}
       isAdmin={isAdmin}
       currentUserId={session.user.id}
+      projects={projects}
       initialMembers={serializedMembers}
       initialInvitations={serializedInvitations}
     />

@@ -1,5 +1,7 @@
 "use client";
 
+import { newPasswordMinimum, newPasswordSchema } from "@/lib/validation";
+import { openAccount } from "@/lib/complete-auth";
 import { useSignIn } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -60,7 +62,8 @@ export default function ForgotPasswordPage() {
   async function submitPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (password.length < 8 || password.length > 50) { setError("Choose a password between 8 and 50 characters."); return; }
+    const valid = newPasswordSchema.safeParse(password);
+    if (!valid.success) { setError(valid.error.issues[0].message); return; }
     if (password !== confirmation) { setError("Passwords do not match."); return; }
     setBusy(true); setError("");
     try {
@@ -68,11 +71,9 @@ export default function ForgotPasswordPage() {
       if (passwordError) { setError(passwordError.longMessage || passwordError.message || "Could not update the password. Try another password."); return; }
       setPassword(""); setConfirmation("");
       if (signIn.status === "complete") {
-        const { error: finalizeError } = await signIn.finalize({ navigate: ({ session, decorateUrl }) => {
+        const { error: finalizeError } = await signIn.finalize({ navigate: async ({ session, decorateUrl }) => {
           if (session.currentTask) { setStep("additional"); return; }
-          const url = decorateUrl("/auth/complete");
-          if (url.startsWith("http")) window.location.href = url;
-          else router.push(url);
+          await openAccount({ role: "MEMBER", purpose: "login" }, decorateUrl, router.replace);
         } });
         if (finalizeError) setStep("additional");
       } else setStep("additional");
@@ -88,7 +89,7 @@ export default function ForgotPasswordPage() {
         {error && <p role="alert" className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
         {step === "email" && <form onSubmit={sendCode} className="space-y-4"><div className="space-y-2"><label htmlFor="recovery-email" className="text-sm font-medium">Email address</label><Input id="recovery-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} disabled={pending} /></div><Button type="submit" className="w-full" disabled={pending}>{pending ? "Sending…" : "Send recovery code"}</Button></form>}
         {step === "code" && <form onSubmit={verifyCode} className="space-y-4"><div className="space-y-2"><label htmlFor="recovery-code" className="text-sm font-medium">Recovery code</label><Input id="recovery-code" autoComplete="one-time-code" inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} required maxLength={32} disabled={pending} /></div><Button type="submit" className="w-full" disabled={pending}>{pending ? "Verifying…" : "Verify code"}</Button><button type="button" disabled={pending} className="text-sm text-primary underline underline-offset-4" onClick={() => { setCode(""); setError(""); setStep("email"); }}>Try another email or request a new code</button></form>}
-        {step === "password" && <form onSubmit={submitPassword} className="space-y-4"><div className="space-y-2"><label htmlFor="new-password" className="text-sm font-medium">New password</label><Input id="new-password" type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} minLength={8} maxLength={50} required disabled={pending} /></div><div className="space-y-2"><label htmlFor="confirm-password" className="text-sm font-medium">Confirm new password</label><Input id="confirm-password" type="password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} minLength={8} maxLength={50} required disabled={pending} /></div><p className="text-xs text-muted-foreground">Use at least 8 characters. Resetting your password signs out your other sessions.</p><Button type="submit" className="w-full" disabled={pending}>{pending ? "Updating…" : "Reset password"}</Button></form>}
+        {step === "password" && <form onSubmit={submitPassword} className="space-y-4"><div className="space-y-2"><label htmlFor="new-password" className="text-sm font-medium">New password</label><Input id="new-password" type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} minLength={newPasswordMinimum} required disabled={pending} /></div><div className="space-y-2"><label htmlFor="confirm-password" className="text-sm font-medium">Confirm new password</label><Input id="confirm-password" type="password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} minLength={newPasswordMinimum} required disabled={pending} /></div><p className="text-xs text-muted-foreground">Use at least {newPasswordMinimum} characters. Resetting your password signs out your other sessions.</p><Button type="submit" className="w-full" disabled={pending}>{pending ? "Updating…" : "Reset password"}</Button></form>}
       </CardContent>
       <CardFooter><Link href={loginHref} className="rounded-sm text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Back to sign in</Link></CardFooter>
     </Card>

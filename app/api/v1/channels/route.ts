@@ -6,6 +6,8 @@ import { lockWorkspaceWrite, WorkspaceWriteDenied } from "@/lib/workspace-author
 import { NextRequest, NextResponse } from "next/server";
 import { channelScope } from "@/lib/channel-authorization";
 import { lockProjectPermission } from "@/lib/project-authorization";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 export const GET = async () => {
   try {
@@ -43,7 +45,9 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json().catch(() => null);
+    const input = await readBoundedJson(req, SMALL_JSON_BODY_MAX_BYTES);
+    if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+    const body = ("value" in input ? input.value : null) as { name?: unknown; description?: unknown; projectId?: unknown } | null;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const description = body?.description;
     const projectId = body?.projectId ?? null;

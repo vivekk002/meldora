@@ -1,32 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { completeAuth, savedAuthOptions } from "@/lib/complete-auth";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { safeSharedWorkPath, WORK_RETURN_STORAGE_KEY } from "@/lib/safe-work-return";
+import { Button } from "@/components/ui/button";
 
 export default function CompleteAuthentication() {
   const { isLoaded, isSignedIn } = useAuth();
   const router = useRouter();
   const [error, setError] = useState("");
 
+  const started = useRef(false);
   useEffect(() => {
     if (!isLoaded) return;
     if (!isSignedIn) { router.replace("/login"); return; }
-    const role = sessionStorage.getItem("meldora-signup-role") === "ADMIN" ? "ADMIN" : "MEMBER";
-    fetch("/api/v1/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
-    }).then(async (response) => {
-      if (!response.ok) throw new Error((await response.json()).error || "Account setup failed.");
-      sessionStorage.removeItem("meldora-signup-role");
-      let destination: string | null = null;
-      try { destination = safeSharedWorkPath(sessionStorage.getItem(WORK_RETURN_STORAGE_KEY)); sessionStorage.removeItem(WORK_RETURN_STORAGE_KEY); } catch { /* Fall back to the workspace directory. */ }
-      router.replace(destination || "/dashboard");
-      router.refresh();
-    }).catch((err) => setError(err instanceof Error ? err.message : "Account setup failed."));
+    if (started.current) return;
+    started.current = true;
+    void completeAuth(savedAuthOptions()).then(destination => router.replace(destination))
+      .catch(err => setError(err instanceof Error ? err.message : "Account setup failed."));
   }, [isLoaded, isSignedIn, router]);
 
-  return <main className="p-8 text-center">{error || "Completing sign in..."}</main>;
+  return <main className="space-y-4 p-8 text-center">{error ? <>
+    <p role="alert">{error}</p>
+    <Button onClick={() => window.location.reload()}>Try again</Button>
+  </> : <p role="status">Opening your account…</p>}</main>;
 }

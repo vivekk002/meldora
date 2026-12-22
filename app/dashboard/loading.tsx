@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function DashboardLoading() {
   return (
-    <div aria-busy="true" aria-label="Loading page" className="flex w-full max-w-7xl min-w-0 flex-col gap-5">
+    <div role="status" aria-busy="true" aria-label="Loading page" className="flex w-full max-w-7xl min-w-0 flex-col gap-5">
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-2">
           <Skeleton className="h-3.5 w-28" />

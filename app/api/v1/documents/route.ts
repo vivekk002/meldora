@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { ActivityType } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { createDocumentSchema } from "@/lib/validation";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 export const GET = async (req: NextRequest) => {
   try {
@@ -51,7 +53,9 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const parsed = createDocumentSchema.safeParse(await req.json().catch(() => null));
+    const body = await readBoundedJson(req, SMALL_JSON_BODY_MAX_BYTES);
+    if ("error" in body && body.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+    const parsed = createDocumentSchema.safeParse("value" in body ? body.value : null);
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid document" }, { status: 400 });
     const { title, workspaceId } = parsed.data;
 

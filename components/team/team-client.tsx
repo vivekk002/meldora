@@ -1,5 +1,6 @@
 "use client";
 
+import { canInviteToProject } from "@/lib/project-permissions";
 import { useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
@@ -27,7 +28,10 @@ interface MemberItem {
   user: { id: string; name: string | null; email: string; image: string | null };
 }
 
+type InviteProject = { id: string; name: string; roles: { id: string; name: string; permissions: string[] }[] };
+
 interface InvitationItem {
+  projectRole: { name: string; project: { name: string } } | null;
   id: string;
   email: string;
   role: string;
@@ -42,12 +46,14 @@ export default function TeamClient({
   currentUserId,
   initialMembers,
   initialInvitations,
+  projects,
 }: {
   workspaceName: string;
   isAdmin: boolean;
   currentUserId: string;
   initialMembers: MemberItem[];
   initialInvitations: InvitationItem[];
+  projects: InviteProject[];
 }) {
   const [members, setMembers] = useState<MemberItem[]>(initialMembers);
   const [invitations, setInvitations] =
@@ -55,6 +61,23 @@ export default function TeamClient({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("MEMBER");
+  const [projectId, setProjectId] = useState("");
+  const [projectRoleId, setProjectRoleId] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const projectRoles = projects.find((project) => project.id === projectId)?.roles.filter((role) =>
+    canInviteToProject(inviteRole, role.permissions)
+  ) ?? [];
+  function resetInvite() {
+    setInviteOpen(false);
+    setInviteUrl("");
+    setInviteRole("MEMBER");
+    setInviteEmail("");
+    setProjectId("");
+    setProjectRoleId("");
+    setActionError("");
+  }
+
+  const [delivery, setDelivery] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
   const [copiedPath, setCopiedPath] = useState("");
   const [loading, setLoading] = useState(false);
@@ -118,18 +141,20 @@ export default function TeamClient({
   };
 
   const createInvite = async () => {
-    if (!inviteEmail.trim()) return;
+    if (!inviteEmail.trim() || loading || (projectId && !projectRoleId)) return;
     setActionError("");
     setLoading(true);
     try {
       const res = await fetch("/api/v1/workspace/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole, ...(projectId ? { projectId, projectRoleId } : {}) }),
       });
       if (res.ok) {
         const data = await res.json();
+        setDelivery(data.delivery);
         setInviteUrl(data.inviteUrl);
+        setRecipient(inviteEmail.trim());
         setInviteEmail("");
         await reloadInvitations();
       } else throw new Error((await res.json().catch(() => null))?.error || "Could not create the invitation.");
@@ -194,7 +219,7 @@ export default function TeamClient({
               >
                 <div className="flex min-w-0 flex-1 basis-full items-center gap-3 lg:basis-auto">
                 <Avatar className="size-8">
-                  <AvatarImage src={member.user.image ?? undefined} />
+                  <AvatarImage src={member.user.image ?? undefined} alt="" />
                   <AvatarFallback className="text-xs">
                     {(member.user.name ?? member.user.email)
                       .charAt(0)
@@ -255,12 +280,12 @@ export default function TeamClient({
         <Card id="workspace-invitations">
           <CardHeader className="border-b border-border pb-3.5">
             <CardTitle className="text-base font-semibold">Workspace invitation links</CardTitle>
-            <p className="text-xs text-muted-foreground">Links created for {workspaceName}. Meldora does not send invitation emails; share each link with its intended recipient.</p>
+            <p className="text-xs text-muted-foreground">Links created for {workspaceName}. Copy a link here if your teammate needs it again.</p>
           </CardHeader>
           <CardContent>
             {invitations.length === 0 ? <p className="text-xs text-muted-foreground">No active or expired invitation links.</p> : <ul className="divide-y divide-border/70">
               {invitations.map((inv) => <li key={inv.id} className="flex flex-wrap items-center gap-3 py-3 last:pb-0 lg:flex-nowrap">
-                <div className="min-w-0 flex-1 basis-full lg:basis-auto"><p className="truncate text-sm font-medium">{inv.email}</p><p className="mt-0.5 text-xs tabular-nums text-muted-foreground"><span className="capitalize">{inv.role.toLowerCase()}</span> - {inv.isExpired ? "Expired on" : "Active - expires"} {new Date(inv.expiresAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })} UTC</p>{inv.isExpired && <p className="mt-1 text-xs text-muted-foreground">Create a new invitation if the person still needs access.</p>}</div>
+                <div className="min-w-0 flex-1 basis-full lg:basis-auto"><p className="truncate text-sm font-medium">{inv.email}</p><p className="mt-0.5 text-xs tabular-nums text-muted-foreground"><span className="capitalize">{inv.role.toLowerCase()}</span>{inv.projectRole && <> · {inv.projectRole.project.name} ({inv.projectRole.name})</>} - {inv.isExpired ? "Expired on" : "Active - expires"} {new Date(inv.expiresAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })} UTC</p>{inv.isExpired && <p className="mt-1 text-xs text-muted-foreground">Create a new invitation if the person still needs access.</p>}</div>
                 {!inv.isExpired && inv.token && <div className="flex shrink-0 items-center gap-1"><Button variant="outline" size="sm" className="h-8" aria-label={`Copy invitation link for ${inv.email}`} onClick={() => void copyActiveInvitation(inv)}>{copiedPath === `/invite/${inv.token}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copiedPath === `/invite/${inv.token}` ? "Copied" : "Copy link"}</Button><Button variant="ghost" size="icon" className="size-8" aria-label={`Revoke invitation for ${inv.email}`} onClick={() => { setRevokeError(""); setRevokeTarget(inv); }}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>}
               </li>)}
             </ul>}
@@ -296,19 +321,19 @@ export default function TeamClient({
       </Dialog>
 
       {inviteOpen && (
-        <Dialog open={inviteOpen} onOpenChange={(open) => { setInviteOpen(open); if (!open) setInviteUrl(""); }}>
-          <DialogContent>
+        <Dialog open={inviteOpen} onOpenChange={(open) => { if (!open && !loading) resetInvite(); }}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="text-xl font-semibold">
                 Invite Member
               </DialogTitle>
-              <DialogDescription className="text-sm text-muted-foreground">Create a link for someone to join this workspace. Share it with them; Meldora does not send an email.</DialogDescription>
+              <DialogDescription className="text-sm text-muted-foreground">Choose access and create an invitation. Meldora will try to email the link. It expires in seven days.</DialogDescription>
             </DialogHeader>
             {actionError && <p role="alert" className="mt-3 text-sm text-destructive">{actionError}</p>}
             {inviteUrl ? (
               <div className="mt-4 flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">
-                  Share this link with the invitee:
+                  {delivery === "accepted" ? "Invitation queued for " : delivery === "limited" ? "Email limit reached. Share the link with " : delivery === "unconfirmed" ? "Email delivery could not be confirmed. Share the link with " : "Automatic email is off. Share this link with "}<span className="break-all">{recipient}</span>. They’ll need to sign in with that email.
                 </p>
                 <div className="flex gap-2">
                   <Input
@@ -324,15 +349,12 @@ export default function TeamClient({
                   </Button>
                 </div>
                 <DialogFooter>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setInviteOpen(false);
-                      setInviteUrl("");
-                    }}
-                  >
-                    Done
+                  <Button asChild variant="outline">
+                    <a href={`mailto:${encodeURIComponent(recipient).replace("%40", "@")}?subject=${encodeURIComponent("Join " + workspaceName + " on Meldora")}&body=${encodeURIComponent("Use this link to join " + workspaceName + " within seven days. Sign in with this email address.\n\n" + window.location.origin + inviteUrl)}`}>
+                      Open email app
+                    </a>
                   </Button>
+                  <Button onClick={resetInvite}>Done</Button>
                 </DialogFooter>
               </div>
             ) : (
@@ -349,8 +371,8 @@ export default function TeamClient({
                   />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="invite-role">Role</Label>
-                  <Select value={inviteRole} onValueChange={setInviteRole}>
+                  <Label htmlFor="invite-role">Workspace role</Label>
+                  <Select value={inviteRole} onValueChange={(next) => { setInviteRole(next); setProjectRoleId(""); if (next === "ADMIN") setProjectId(""); }}>
                     <SelectTrigger id="invite-role" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -361,16 +383,45 @@ export default function TeamClient({
                     </SelectContent>
                   </Select>
                 </div>
+                {inviteRole === "ADMIN" ? (
+                  <p className="text-sm text-muted-foreground">Workspace admins can access all projects and manage members.</p>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="invite-project">Project (optional)</Label>
+                      <Select value={projectId || "none"} onValueChange={(value) => { setProjectId(value === "none" ? "" : value); setProjectRoleId(""); }}>
+                        <SelectTrigger id="invite-project" className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Workspace only</SelectItem>
+                          {projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {projectId ? (
+                      <div className="flex flex-col gap-2">
+                        <Label htmlFor="invite-project-role">Project role</Label>
+                        <Select value={projectRoleId} onValueChange={setProjectRoleId}>
+                          <SelectTrigger id="invite-project-role" className="w-full"><SelectValue placeholder="Choose a role" /></SelectTrigger>
+                          <SelectContent>
+                            {projectRoles.map((role) => <SelectItem key={role.id} value={role.id}>{role.name}{!role.permissions.includes("view_work") && " (chat only)"}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        {!projectRoles.length && <p className="text-sm text-muted-foreground">No compatible role can open this project. Choose another project or invite to the workspace only.</p>}
+                      </div>
+                    ) : <p className="text-sm text-muted-foreground">Without a project, they’ll need a separate role to see project work.</p>}
+                  </>
+                )}
                 <DialogFooter>
                   <Button
                     variant="outline"
-                    onClick={() => setInviteOpen(false)}
+                    disabled={loading}
+                    onClick={resetInvite}
                   >
                     Cancel
                   </Button>
                   <Button
                     onClick={createInvite}
-                    disabled={loading || !inviteEmail.trim()}
+                    disabled={loading || !inviteEmail.trim() || (!!projectId && !projectRoleId)}
                   >
                     {loading ? "Creating..." : "Create Invite"}
                   </Button>

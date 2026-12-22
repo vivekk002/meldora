@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSignUp } from "@clerk/nextjs";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,33 +21,31 @@ import {
   FormField,
   FormItem,
   FormLabel,
+  FormDescription,
   FormControl,
   FormMessage,
 } from "@/components/ui/form";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import axios from "axios";
+import { NativeSelect } from "@/components/ui/native-select";
+import { openAccount } from "@/lib/complete-auth";
 import { Eye, EyeOff } from "lucide-react";
-import { registerSchema, type RegisterInput } from "@/lib/validation";
+import { newPasswordMinimum, registerSchema, type RegisterInput } from "@/lib/validation";
 import { SocialAuth } from "@/components/social-auth";
 import { safeSharedWorkPath, WORK_RETURN_STORAGE_KEY } from "@/lib/safe-work-return";
+import { templatePath } from "@/lib/decision-template";
 import { trackFunnelEvent } from "@/lib/analytics";
 
 type FormValues = RegisterInput;
 
 export default function RegisterPage() {
-  const [isLoading, setIsLoading] = useState(false);
+  const [progress, setProgress] = useState("");
+  const isLoading = !!progress;
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const { signUp } = useSignUp();
-
+  const [returnPath, setReturnPath] = useState<string | null>(null);
   const router = useRouter();
 
   const form = useForm<FormValues>({
@@ -60,8 +58,36 @@ export default function RegisterPage() {
     },
   });
 
+  const setRole = form.setValue;
+  useEffect(() => {
+    const destination = safeSharedWorkPath(new URLSearchParams(window.location.search).get("return_to"));
+    setReturnPath(destination);
+    setRole("role", destination && destination !== templatePath ? "MEMBER" : "ADMIN");
+    try {
+      if (destination) sessionStorage.setItem(WORK_RETURN_STORAGE_KEY, destination);
+      else sessionStorage.removeItem(WORK_RETURN_STORAGE_KEY);
+    } catch { /* Keep the current return path in memory. */ }
+  }, [setRole]);
+
+  async function sendCode() {
+    setError("");
+    setSent(false);
+    setProgress("Sending code…");
+    setVerificationCode("");
+    try {
+      const { error } = await signUp.verifications.sendEmailCode();
+      if (error) setError(error.longMessage || error.message);
+      else setSent(true);
+    } catch {
+      setError("Could not send the code. Check your connection and try again.");
+    } finally {
+      setProgress("");
+    }
+  }
+
   async function onSubmit(values: FormValues) {
-    setIsLoading(true);
+    if (isLoading) return;
+    setProgress("Creating account…");
     setError("");
     trackFunnelEvent("signup_started", { method: "email" });
 
@@ -79,44 +105,39 @@ export default function RegisterPage() {
       if (signUp.status === "complete") {
         await finishRegistration(values.role ?? "MEMBER");
       } else {
-        const verification = await signUp.verifications.sendEmailCode();
-        if (verification.error) {
-          setError(verification.error.longMessage || verification.error.message);
-          return;
-        }
+        form.resetField("password");
         setNeedsEmailVerification(true);
+        await sendCode();
       }
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(err.response?.data?.error || "Workspace setup failed. Please try again.");
-      } else {
-        setError(err instanceof Error ? err.message : "Something went wrong");
-      }
+      setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
-      setIsLoading(false);
+      setProgress("");
     }
   }
 
   async function finishRegistration(role: "ADMIN" | "MEMBER") {
-    await signUp.finalize({ navigate: async () => {} });
-    const response = await axios.post("/api/v1/auth/register", { role });
-    if (response.status < 200 || response.status >= 300) {
-      throw new Error("Your account was created, but workspace setup failed. Please try again.");
-    }
-    trackFunnelEvent("signup_completed", { role });
-    let destination: string | null = null;
-    try { destination = safeSharedWorkPath(sessionStorage.getItem(WORK_RETURN_STORAGE_KEY)); sessionStorage.removeItem(WORK_RETURN_STORAGE_KEY); } catch { /* Fall back to the workspace directory. */ }
-    router.replace(destination || "/dashboard");
-    router.refresh();
+    setProgress("Opening your account…");
+    const { error } = await signUp.finalize({
+      navigate: async ({ session, decorateUrl }) => {
+        if (session.currentTask) {
+          setError("Additional account verification is required.");
+          return;
+        }
+        await openAccount({ role, purpose: "signup", returnPath }, decorateUrl, router.replace);
+      },
+    });
+    if (error) setError(error.longMessage || error.message);
   }
 
   async function verifyEmail(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsLoading(true);
+    if (isLoading || !verificationCode.trim()) return;
+    setProgress("Verifying code…");
     setError("");
     try {
       const result = await signUp.verifications.verifyEmailCode({
-        code: verificationCode,
+        code: verificationCode.trim(),
       });
       if (result.error) {
         setError(result.error.longMessage || result.error.message);
@@ -130,7 +151,7 @@ export default function RegisterPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Email verification failed.");
     } finally {
-      setIsLoading(false);
+      setProgress("");
     }
   }
 
@@ -139,10 +160,10 @@ export default function RegisterPage() {
       <Card className="w-full max-w-md border-border shadow-sm">
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-medium">
-            Create an account
+            {needsEmailVerification ? "Check your email" : "Create an account"}
           </CardTitle>
           <CardDescription className="text-muted-foreground">
-            Bring your team together in one shared workspace
+            {needsEmailVerification ? "Enter the verification code for " + form.getValues("email") + "." : returnPath?.startsWith("/invite/") ? "Use the email address on your invitation to join your team." : returnPath === templatePath ? "Create a workspace to edit the decision template, or sign in to use an existing project." : "Bring your team together in one shared workspace"}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -157,20 +178,25 @@ export default function RegisterPage() {
                 </label>
                 <Input
                   id="verification-code"
+                  autoFocus
+                  required
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   value={verificationCode}
                   onChange={(event) => setVerificationCode(event.target.value)}
-                  disabled={isLoading}
+                  readOnly={isLoading}
                 />
               </div>
               {error && (
-                <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+                <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
                   {error}
                 </div>
               )}
-              <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? "Verifying..." : "Verify email"}
+              <Button type="submit" className="w-full" disabled={isLoading || !verificationCode.trim()} aria-live="polite">
+                {progress || "Verify email"}
+              </Button>
+              <Button type="button" className="w-full" variant="link" disabled={isLoading} onClick={sendCode}>
+                {sent ? "Resend code" : "Send code"}
               </Button>
             </form>
           ) : (
@@ -226,6 +252,7 @@ export default function RegisterPage() {
                       <FormControl>
                         <Input
                           type={showPassword ? "text" : "password"}
+                          autoComplete="new-password"
                           placeholder="••••••••"
                           {...field}
                           disabled={isLoading}
@@ -245,51 +272,39 @@ export default function RegisterPage() {
                           )}
                         </button>
                     </div>
+                    <FormDescription>Use at least {newPasswordMinimum} characters.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              {/* Role Field */}
-              <FormField
+              {!returnPath?.startsWith("/invite/") && <FormField
                 control={form.control}
                 name="role"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>What would you like to do?</FormLabel>
                     <FormControl>
-                      <Select
-                        value={field.value}
-                        onValueChange={field.onChange}
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="MEMBER">
-                            Join an existing workspace
-                          </SelectItem>
-                          <SelectItem value="ADMIN">
-                            Create a new workspace
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <NativeSelect {...field}>
+                        <option value="MEMBER">Join an existing workspace</option>
+                        <option value="ADMIN">Create a new workspace</option>
+                      </NativeSelect>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
-              />
+              />}
 
               {/* Error Message */}
               {error && (
-                <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+                <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
                   {error}
                 </div>
               )}
 
               {/* Submit Button */}
               <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? "Creating account..." : "Create account"}
+                {progress || "Create account"}
               </Button>
             </form>
           </Form>
@@ -312,7 +327,7 @@ export default function RegisterPage() {
           <p className="text-sm text-muted-foreground">
             Already have an account?{" "}
             <Link
-              href="/login"
+              href={returnPath ? `/login?return_to=${encodeURIComponent(returnPath)}` : "/login"}
               className="text-primary hover:underline font-medium"
             >
               Sign in

@@ -17,7 +17,7 @@ export default async function InvitationsPage() {
   const now = new Date();
   const invitations = verified ? await prisma.invitation.findMany({
     where: { email: { equals: email.emailAddress, mode: "insensitive" }, workspace: { members: { none: { userId: session.user.id } } } },
-    select: { id: true, token: true, role: true, expiresAt: true, workspace: { select: { name: true } } },
+    select: { id: true, token: true, role: true, expiresAt: true, projectRole: { select: { name: true, project: { select: { name: true } } } }, workspace: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
     take: 100,
   }) : [];
@@ -32,7 +32,7 @@ export default async function InvitationsPage() {
               const expired = invitation.expiresAt <= now;
               const date = invitation.expiresAt.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
               return <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5 last:pb-0">
-                <div><p className="break-words text-sm font-medium">{invitation.workspace.name}</p><p className="mt-0.5 text-xs tabular-nums text-muted-foreground"><span className="capitalize">{invitation.role.toLowerCase()}</span> - {expired ? "Expired on" : "Active - expires"} {date} UTC</p>{expired && <p className="mt-1 text-xs text-muted-foreground">Ask the workspace admin for a new invitation.</p>}</div>
+                <div><p className="break-words text-sm font-medium">{invitation.workspace.name}</p><p className="mt-0.5 text-xs tabular-nums text-muted-foreground"><span className="capitalize">{invitation.role.toLowerCase()}</span>{invitation.projectRole && <> · {invitation.projectRole.project.name} ({invitation.projectRole.name})</>} - {expired ? "Expired on" : "Active - expires"} {date} UTC</p>{expired && <p className="mt-1 text-xs text-muted-foreground">Ask the workspace admin for a new invitation.</p>}</div>
                 {!expired && <Button asChild size="sm" variant="outline"><Link href={`/invite/${encodeURIComponent(invitation.token)}`}>Review invitation</Link></Button>}
               </li>;
             })}</ul>}

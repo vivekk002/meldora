@@ -8,18 +8,12 @@ export const auth = cache(async () => {
   if (!userId) return null;
 
   try {
-    const user = await prisma.user.findUnique({ where: { clerkId: userId } });
+    const user = await prisma.user.findUnique({
+      where: { clerkId: userId },
+      select: { id: true, email: true, name: true, role: true },
+    });
 
-    if (!user) return null;
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
-    };
+    return user ? { user } : null;
   } catch (error) {
     logger.error("Failed to resolve authenticated Clerk user", { error });
     throw error;

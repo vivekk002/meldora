@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, GitFork, Github, LockKeyhole, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,9 +14,9 @@ import { trackFunnelEvent } from "@/lib/analytics";
 type Repository = { id: string; name: string; private: boolean; selected: boolean };
 type Installation = { id: string; account: string; repositories: Repository[] };
 type State = { authorized: boolean; isAdmin: boolean; canWrite?: boolean; needsAttention?: boolean; login?: string; installations?: Installation[] };
-type Pull = { number: number; title: string; state: string; url: string; links: { id: string; decision: { id: string; title: string; status?: string } | null; task: { id: string; title: string; status?: string } | null }[] };
+type Pull = { number: number; title: string; state: string; url: string; links: { id: string; canUnlink: boolean; decision: { id: string; title: string; status?: string } | null; task: { id: string; title: string; status?: string } | null }[] };
 type Option = { id: string; title: string };
-type Reference = { id: string; title: string; detail: string; url: string | null };
+type Reference = { tasks?: Option[]; id: string; title: string; detail: string; url: string | null };
 type Tab = "pull-requests" | "issues" | "deployments";
 type Props = { appSlug: string; view?: "connected" | "add" | "detail"; repositoryId?: string };
 
@@ -42,6 +42,18 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("pull-requests");
+  const params = useSearchParams();
+  const lookup = params?.get("pull") ?? "";
+  const workspaceLinks = params?.get("scope") === "workspace";
+  const pageText = params?.get("page") ?? "1";
+  const pullPage = /^\d{1,4}$/.test(pageText) ? Math.max(1, Number(pageText)) : 1;
+  const [morePulls, setMorePulls] = useState(false);
+  function showPulls(input: string, page = 1) {
+    const query = new URLSearchParams();
+    if (input.trim()) query.set("pull", input.trim());
+    else if (page > 1) query.set("page", String(page));
+    window.history.pushState(null, "", window.location.pathname + (query.size ? "?" + query : ""));
+  }
   const [pulls, setPulls] = useState<Pull[] | null>(null);
   const [references, setReferences] = useState<Reference[] | null>(null);
   const [detailError, setDetailError] = useState("");
@@ -87,13 +99,20 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
     const controller = new AbortController();
     setDetailLoading(true); setDetailError(""); setPulls(null); setReferences(null);
     const params = new URLSearchParams({ repositoryId, ...(tab === "pull-requests" ? {} : { type: tab }) });
+    if (tab === "pull-requests") {
+      if (workspaceLinks) params.set("scope", "workspace");
+      if (lookup) params.set("pull", lookup);
+      else params.set("page", String(pullPage));
+    }
     const url = tab === "pull-requests" ? `/api/v1/integrations/github/pull-requests?${params}` : `/api/v1/integrations/github/references?${params}`;
     void request(url, { signal: controller.signal }).then((body) => {
-      if (tab === "pull-requests") setPulls(body.pulls); else setReferences(body.items);
+      if (controller.signal.aborted) return;
+      if (tab === "pull-requests") { setPulls(body.pulls); setMorePulls(body.hasMore); }
+      else setReferences(body.items);
     }).catch((err) => { if (!controller.signal.aborted) setDetailError(err instanceof Error ? err.message : "Unable to load repository details."); })
       .finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
     return () => controller.abort();
-  }, [view, repositoryId, repositoryAvailable, tab, refreshKey]);
+  }, [view, repositoryId, repositoryAvailable, tab, refreshKey, lookup, pullPage, workspaceLinks]);
 
   useEffect(() => {
     if (view !== "detail" || !repositoryId || !repositoryAvailable || !data?.canWrite || tab !== "pull-requests") return;
@@ -149,6 +168,18 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
     finally { setBusy(""); }
   }
 
+  async function unlink(linkId: string, title: string) {
+    if (!repositoryId || !window.confirm(`Remove the link to “${title}”? Both records will be kept.`)) return;
+    setBusy(linkId); setDetailError("");
+    try {
+      await request("/api/v1/integrations/github/pull-requests", {
+        method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repositoryId, linkId }),
+      });
+      setRefreshKey(value => value + 1);
+    } catch (error) { setDetailError(error instanceof Error ? error.message : "Could not remove this link."); }
+    finally { setBusy(""); }
+  }
+
   function navigateTabs(event: React.KeyboardEvent, index: number) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -184,19 +215,38 @@ export default function GitHubClient({ appSlug, view = "connected", repositoryId
         <div className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl border border-border bg-card px-5 py-4" aria-label="Repository overview"><div><p className="text-xs text-muted-foreground">Workspace connection</p><p className="mt-1 text-sm font-medium">Connected</p></div><div><p className="text-xs text-muted-foreground">Visibility</p><p className="mt-1 text-sm font-medium">{repository.private ? "Private" : "Public"}</p></div><div><p className="text-xs text-muted-foreground">GitHub account access</p><p className="mt-1 text-sm font-medium">Verified</p></div></div>
         <div role="tablist" aria-label="Repository details" className="flex gap-6 overflow-x-auto border-b">{tabs.map((item, index) => <button key={item.id} ref={(node) => { tabRefs.current[index] = node; }} type="button" role="tab" id={`tab-${item.id}`} aria-selected={tab === item.id} aria-controls={`panel-${item.id}`} tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={(event) => navigateTabs(event, index)} className="shrink-0 border-b-2 border-transparent px-1 pb-3 text-sm text-muted-foreground hover:text-foreground aria-selected:border-primary aria-selected:font-medium aria-selected:text-foreground focus-visible:outline-2 focus-visible:outline-ring">{item.label}</button>)}</div>
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} tabIndex={0} className="pt-6">
-          <div className="mb-4"><h2 className="text-lg font-medium">{tabs.find((item) => item.id === tab)?.label}</h2><p className="mt-1 text-sm text-muted-foreground">Showing up to 50 recent results.</p></div>
+          <div className="mb-4"><h2 className="text-lg font-medium">{tabs.find((item) => item.id === tab)?.label}</h2><p className="mt-1 text-sm text-muted-foreground">{tab !== "pull-requests" ? "Showing up to 50 recent results." : lookup ? "Showing the requested pull request." : `Page ${pullPage} · Up to 50 pull requests per page`}</p></div>
+          {tab === "pull-requests" && (
+            <form className="mb-4 flex flex-wrap items-end gap-2" onSubmit={(event) => {
+              event.preventDefault();
+              showPulls(String(new FormData(event.currentTarget).get("pull") ?? ""));
+            }}>
+              <label className="min-w-0 flex-[1_1_16rem] space-y-1 text-sm font-medium">Find a pull request
+                <Input key={lookup} name="pull" defaultValue={lookup} maxLength={512} placeholder="#142 or GitHub pull request URL" />
+              </label>
+              <Button type="submit">Find</Button>
+              {lookup && <Button variant="outline" type="button" onClick={() => showPulls("")}>Show recent</Button>}
+            </form>
+          )}
           {detailError && <div role="alert" className="mb-4 rounded-md border border-destructive/30 p-3 text-sm text-destructive">{detailError} <button type="button" className="underline" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button></div>}
+          {tab === "pull-requests" && workspaceLinks && <p className="mb-3 text-sm text-muted-foreground">Showing links across accessible projects. Switch projects to manage other links.</p>}
           {tab === "pull-requests" && data.canWrite && <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4"><div className="space-y-1 text-sm"><label htmlFor="github-target-type" className="block text-muted-foreground">Link pull requests to</label><Select value={targetType} onValueChange={(value) => { setTargetType(value as "task" | "decision"); setTargetId(""); setTargetPage(0); }}><SelectTrigger id="github-target-type" className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="task">Task</SelectItem><SelectItem value="decision">Decision</SelectItem></SelectContent></Select></div><label className="space-y-1 text-sm"><span className="block text-muted-foreground">Search items</span><Input value={targetQuery} maxLength={100} onChange={(event) => { setTargetQuery(event.target.value); setTargetPage(0); }} /></label><div className="min-w-48 flex-1 space-y-1 text-sm"><label htmlFor="github-target-item" className="block text-muted-foreground">Current project item</label><Select value={targetId || "__none__"} onValueChange={(value) => setTargetId(value === "__none__" ? "" : value)}><SelectTrigger id="github-target-item" className="w-full"><SelectValue placeholder="Select an item" /></SelectTrigger><SelectContent><SelectItem value="__none__">Select an item</SelectItem>{options.map((option) => <SelectItem key={option.id} value={option.id}>{option.title || "Untitled"}</SelectItem>)}</SelectContent></Select></div>{(targetPage > 0 || targetHasMore) && <><Button type="button" size="sm" variant="outline" disabled={targetPage === 0} onClick={() => setTargetPage((value) => value - 1)}>Previous</Button><Button type="button" size="sm" variant="outline" disabled={!targetHasMore} onClick={() => setTargetPage((value) => value + 1)}>Next</Button></>}</div>}
           {detailLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading {tab === "pull-requests" ? "pull requests" : tab}...</p> : !detailError && tab === "pull-requests" && pulls && (pulls.length === 0 ? <EmptyDetails label="pull requests" /> : <ul className="divide-y rounded-xl border border-border bg-card">{pulls.map((pull) => <li key={pull.number} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><a href={pull.url} target="_blank" rel="noreferrer" className="break-words text-sm font-medium text-primary underline underline-offset-4"><span className="tabular-nums">#{pull.number}</span> {pull.title}</a><Badge variant={pull.state === "merged" ? "success" : pull.state === "open" ? "warning" : "outline"} className="capitalize">{pull.state}</Badge></div>{pull.links.length > 0 && <div className="mt-3 space-y-2">{pull.links.map((link) => {
-            if (link.task) {
-              return <LinkedRecordRow compact key={link.id} kind="task" title={link.task.title} status={link.task.status} href={`/dashboard/tasks?task=${encodeURIComponent(link.task.id)}`} />;
-            }
-            if (link.decision) {
-              return <LinkedRecordRow compact key={link.id} kind="decision" title={link.decision.title} status={link.decision.status} href={`/dashboard/decisions?decision=${encodeURIComponent(link.decision.id)}`} />;
-            }
-            return null;
+            const item = link.task ?? link.decision;
+            if (!item) return null;
+            const kind = link.task ? "task" : "decision";
+            return <div key={link.id} className="flex flex-wrap items-center gap-2">
+              <LinkedRecordRow compact kind={kind} title={item.title} status={item.status} href={`/dashboard/${kind}s?${kind}=${encodeURIComponent(item.id)}`} />
+              {link.canUnlink && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => void unlink(link.id, item.title)}>Unlink</Button>}
+            </div>;
           })}</div>}{pull.links.length > 0 && <Link href="/dashboard/timeline" className="mt-2.5 inline-block text-sm text-primary underline underline-offset-4">View workspace timeline</Link>}</div>{data.canWrite && <Button size="sm" variant="outline" disabled={!targetId || Boolean(busy)} onClick={() => void linkPull(pull.number)}>{busy === `pull-${pull.number}` ? "Linking..." : "Link"}</Button>}</li>)}</ul>)}
-          {!detailLoading && !detailError && tab !== "pull-requests" && references && (references.length === 0 ? <EmptyDetails label={tab} /> : <ul className="divide-y rounded-xl border border-border bg-card">{references.map((item) => <li key={item.id} className="px-5 py-4 text-sm">{item.url ? <a className="break-words font-medium text-primary underline underline-offset-4" href={item.url} target="_blank" rel="noreferrer">{item.title}</a> : <span className="font-medium">{item.title}</span>} <span className="text-muted-foreground"> · {item.detail}</span></li>)}</ul>)}
+          {tab === "pull-requests" && !lookup && !detailLoading && (pullPage > 1 || (pulls && morePulls)) && (
+            <nav aria-label="Pull request pages" className="mt-4 flex justify-between gap-2">
+              <Button variant="outline" disabled={pullPage <= 1} onClick={() => showPulls("", pullPage - 1)}>Newer</Button>
+              <Button variant="outline" disabled={!pulls || !morePulls || pullPage >= 9999} onClick={() => showPulls("", pullPage + 1)}>Older</Button>
+            </nav>
+          )}
+          {!detailLoading && !detailError && tab !== "pull-requests"  && references && (references.length === 0 ? <EmptyDetails label={tab} /> : <ul className="divide-y rounded-xl border border-border bg-card">{references.map((item) => <li key={item.id} className="px-5 py-4 text-sm">{item.url ? <a className="break-words font-medium text-primary underline underline-offset-4" href={item.url} target="_blank" rel="noreferrer">{item.title}</a> : <span className="font-medium">{item.title}</span>} <span className="text-muted-foreground"> · {item.detail}</span>{item.tasks?.map(task => <Link key={task.id} className="mt-2 block break-words text-primary underline" href={`/dashboard/tasks?task=${encodeURIComponent(task.id)}`}>Task · {task.title}</Link>)}</li>)}</ul>)}
         </div>
       </section>)}
     </>}

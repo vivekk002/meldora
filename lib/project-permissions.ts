@@ -30,6 +30,13 @@ export function validateProjectPermissions(values: readonly string[]): string | 
   return null;
 }
 
+/** Invitees need a destination they can open. Avoid assigning latent write access to viewers. */
+export function canInviteToProject(workspaceRole: string, permissions: readonly string[]) {
+  if (!permissions.includes("view_work") && !permissions.includes("view_chat")) return false;
+  if (workspaceRole === "MEMBER") return true;
+  return workspaceRole === "VIEWER" && permissions.every((value) => value === "view_work" || value === "view_chat");
+}
+
 /** Workspace admins bypass project membership; other users require an explicit grant. */
 export function hasProjectPermission(
   workspaceRole: string,

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getActiveProject, projectWorkScope } from "@/lib/active-project";
 import { auth } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { accessibleRepository } from "@/lib/github/access";
@@ -22,7 +24,12 @@ export async function GET(request: Request) {
     const path = `/repos/${encodeURIComponent(access.repository.owner.login)}/${encodeURIComponent(access.repository.name)}`;
     if (type === "issues") {
       const issues = await githubRequest<Issue[]>(`${path}/issues?state=all&sort=updated&per_page=50`, access.token);
-      return NextResponse.json({ items: issues.filter((issue) => !issue.pull_request).map((issue) => ({ id: String(issue.number), title: `#${issue.number} ${issue.title}`, detail: issue.state, url: issue.html_url })) });
+      const project = await getActiveProject(session.user.id, membership.workspaceId);
+      const links = project ? await prisma.taskIssueLink.findMany({
+        where: { workspaceId: membership.workspaceId, repositoryMappingId: access.mapping.id, number: { in: issues.map(i => i.number) }, task: { is: projectWorkScope(session.user.id, project.id, "view_work") } },
+        select: { number: true, task: { select: { id: true, title: true } } },
+      }) : [];
+      return NextResponse.json({ items: issues.filter((issue) => !issue.pull_request).map((issue) => ({ id: String(issue.number), title: `#${issue.number} ${issue.title}`, detail: issue.state, url: issue.html_url, tasks: links.filter(l => l.number === issue.number).map(l => l.task) })) });
     }
     const deployments = await githubRequest<Deployment[]>(`${path}/deployments?per_page=50`, access.token);
     return NextResponse.json({ items: deployments.map((deployment) => ({ id: String(deployment.id), title: deployment.environment, detail: `${deployment.ref} · ${deployment.created_at.slice(0, 10)}`, url: null })) });

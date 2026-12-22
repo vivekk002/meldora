@@ -1,3 +1,5 @@
+import { auth } from "@/lib/auth";
+import { templatePath, templateSignup } from "@/lib/decision-template";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PublicLayout } from "@/components/marketing/public-layout";
@@ -38,7 +40,9 @@ const columns = [
   { name: "Related Work & Supersedes", purpose: "Links to the implementing task, pull request, requirements doc, or earlier decision it replaces." },
 ];
 
-export default function DecisionLogTemplatePage() {
+export default async function DecisionLogTemplatePage() {
+  const signedIn = Boolean((await auth())?.user);
+  const destination = signedIn ? templatePath : templateSignup;
   const site = getSiteUrl();
   const breadcrumbData = JSON.stringify({
     "@context": "https://schema.org",
@@ -51,7 +55,7 @@ export default function DecisionLogTemplatePage() {
   }).replace(/</g, "\\u003c");
 
   return (
-    <PublicLayout>
+    <PublicLayout signedIn={signedIn}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbData }} />
       <article className="mx-auto max-w-4xl px-5 pb-20 pt-16 sm:px-6 sm:pt-24">
         <p className="text-sm font-medium text-primary">Template</p>
@@ -62,6 +66,8 @@ export default function DecisionLogTemplatePage() {
           An engineering decision log is a scannable index of a software team’s consequential choices, tracking who decided what, which options were rejected, and what work implemented it. Copy the Markdown table or download the CSV below without signing in.
         </p>
 
+        <Button asChild className="mt-5"><TrackedCtaLink href={destination} location="template_intro">Use this template</TrackedCtaLink></Button>
+        <p className="mt-2 text-sm text-muted-foreground">Open an editable example in your project. Save it when you’re ready.</p>
         <nav aria-label="On this page" className="mt-10 flex flex-wrap gap-x-6 gap-y-3 border-y border-border py-5 text-sm">
           <a className="text-primary underline-offset-4 hover:underline" href="#columns">Recommended fields</a>
           <a className="text-primary underline-offset-4 hover:underline" href="#copy-template">Copy or download</a>
@@ -164,12 +170,12 @@ export default function DecisionLogTemplatePage() {
         <section id="meldora" className="mt-14 rounded-xl border border-border bg-card p-6 sm:p-8">
           <h2 className="text-2xl font-semibold tracking-tight">Run your decision log alongside tasks and pull requests</h2>
           <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">
-            Static Markdown tables drift when pull requests merge or priorities change. In Meldora, every decision has Draft, Decided, and Superseded states, revision history, and direct links to the tasks, documents, and accessible GitHub pull requests that carry out the work.
+            Track draft, decided and superseded records and see who updated them. Open linked tasks and documents from the decision. In the GitHub view, link a pull request to a decision and follow it back to the reasoning.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-5">
             <Button asChild>
-              <TrackedCtaLink href="/signup" location="decision_log_template">
-                Try Meldora free <ArrowRight className="size-4" aria-hidden="true" />
+              <TrackedCtaLink href={destination} location="decision_log_template">
+                Use this template <ArrowRight className="size-4" aria-hidden="true" />
               </TrackedCtaLink>
             </Button>
             <ExploreLink href="/features/decision-log">Explore Meldora’s decision log</ExploreLink>

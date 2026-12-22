@@ -4,6 +4,8 @@ import { getActiveWorkspace } from "@/lib/active-workspace";
 import { changeDecisionDocument, DecisionError } from "@/lib/decision-service";
 import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { getActiveProject } from "@/lib/active-project";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 async function change(request: Request, { params }: { params: Promise<{ id: string }> }, remove: boolean) {
   const session = await auth();
@@ -13,7 +15,9 @@ async function change(request: Request, { params }: { params: Promise<{ id: stri
   const project = await getActiveProject(session.user.id, membership.workspaceId);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
   const { id } = await params;
-  const body = await request.json().catch(() => null);
+  const input = await readBoundedJson(request, SMALL_JSON_BODY_MAX_BYTES);
+  if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  const body = ("value" in input ? input.value : null) as { decisionId?: unknown } | null;
   if (typeof body?.decisionId !== "string" || !body.decisionId || body.decisionId.length > 128) return NextResponse.json({ error: "Invalid decision" }, { status: 400 });
   try { await changeDecisionDocument(session.user.id, membership.workspaceId, project.id, body.decisionId, id, remove); return NextResponse.json({ ok: true }); }
   catch (error) {
