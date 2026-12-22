@@ -1,4 +1,6 @@
 import "server-only";
+import { reviewWindow } from "@/lib/decision-reviews";
+import { searchProjectWork } from "@/lib/project-search";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { lockProjectPermission } from "@/lib/project-authorization";
@@ -89,24 +91,69 @@ function fields(input: CreateDecisionInput) {
   };
 }
 
-export async function listDecisions(userId: string, workspaceId: string, projectId: string, page = 0, query = "") {
-  return prisma.decision.findMany({ where: { workspaceId, ...projectWorkScope(userId, projectId, "view_work"), title: { contains: query, mode: "insensitive" } }, include: detail, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: page * 100, take: 100 });
+export async function listDecisions(userId: string, workspaceId: string, projectId: string, page = 0, query = "", reviews = false) {
+  if (reviews) {
+    return prisma.decision.findMany({
+      where: { workspaceId, ...projectWorkScope(userId, projectId, "view_work"), status: "DECIDED", ownerId: userId, reviewDate: { lte: reviewWindow().end } },
+      include: detail, orderBy: [{ reviewDate: "asc" }, { id: "asc" }], skip: page * 100, take: 100,
+    });
+  }
+  if (query) {
+    const hits = await searchProjectWork({ userId, workspaceId, projectId, query, mode: "decisions", skip: page * 100, take: 100 });
+    const decisions = await prisma.decision.findMany({
+      where: { workspaceId, ...projectWorkScope(userId, projectId, "view_work"), id: { in: hits.map(hit => hit.id) } },
+      include: detail,
+    });
+    const byId = new Map(decisions.map(d => [d.id, d]));
+    return hits.flatMap(hit => byId.get(hit.id) ?? []);
+  }
+  return prisma.decision.findMany({ where: { workspaceId, ...projectWorkScope(userId, projectId, "view_work") }, include: detail, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: page * 100, take: 100 });
+}
+
+export async function exportDecisionBatch(userId: string, workspaceId: string, projectId: string, after?: string) {
+  return prisma.decision.findMany({
+    where: { workspaceId, ...projectWorkScope(userId, projectId, "view_work"), ...(after && { id: { gt: after } }) },
+    include: detail, orderBy: { id: "asc" }, take: 50,
+  });
 }
 
 export async function getDecision(userId: string, workspaceId: string, projectId: string, id: string) {
-  return prisma.decision.findFirst({ where: { id, workspaceId, ...projectWorkScope(userId, projectId, "view_work") }, include: { ...detail, revisions: { select: { id: true, action: true, actorId: true, actor: { select: { name: true } }, createdAt: true, snapshot: true }, orderBy: { createdAt: "desc" }, take: 100 } } });
+  return prisma.decision.findFirst({ where: { id, workspaceId, ...projectWorkScope(userId, projectId, "view_work") }, include: { ...detail, revisions: { select: { id: true, action: true, actorId: true, actor: { select: { name: true } }, createdAt: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 } } });
+}
+
+export async function deleteDecisionDraft(userId: string, workspaceId: string, projectId: string, id: string, version: number) {
+  return prisma.$transaction(async tx => {
+    await lockProjectPermission(tx, userId, workspaceId, projectId, "manage_decisions");
+    const deleted = await tx.decision.deleteMany({
+      where: { id, workspaceId, projectId, creatorId: userId, version, status: "DRAFT" },
+    });
+    if (!deleted.count) throw new DecisionError("Draft changed or unavailable. Reload before trying again.", 409);
+  });
 }
 
 export async function createDecision(userId: string, workspaceId: string, projectId: string, input: CreateDecisionInput) {
+  if (!input.title?.trim()) throw new DecisionError("Give your draft a title before saving.");
   return prisma.$transaction(async (tx) => {
     await lockProjectPermission(tx, userId, workspaceId, projectId, "manage_decisions");
     await assertMembers(tx, workspaceId, projectId, [ ...(input.ownerId ? [input.ownerId] : []), ...(input.participantIds ?? []) ]);
     const record = await tx.decision.create({ data: { ...fields(input), workspaceId, projectId, creatorId: userId } });
     if (input.participantIds?.length) await tx.decisionParticipant.createMany({ data: input.participantIds.map((participantId) => ({ decisionId: record.id, userId: participantId })) });
     if (input.links) await replaceLinks(tx, record.id, workspaceId, projectId, userId, input.links);
-    await notifyWorkspace(tx, { workspaceId, actorId: userId, type: "DECISION_CREATED", decisionId: record.id });
+    // The first status transition announces the decision. Saving a draft stays quiet.
     return snapshot(tx, record.id, userId, "CREATED");
   });
+}
+
+export async function importDecisions(userId: string, workspaceId: string, projectId: string, drafts: CreateDecisionInput[]) {
+  return prisma.$transaction(async tx => {
+    await lockProjectPermission(tx, userId, workspaceId, projectId, "manage_decisions");
+    const records = [];
+    for (const draft of drafts) {
+      const record = await tx.decision.create({ data: { ...fields(draft), ownerId: userId, creatorId: userId, workspaceId, projectId } });
+      records.push(await snapshot(tx, record.id, userId, "CREATED"));
+    }
+    return records[0];
+  }, { timeout: 15000 });
 }
 
 export async function updateDecision(userId: string, workspaceId: string, projectId: string, id: string, input: UpdateDecisionInput) {
@@ -118,12 +165,23 @@ export async function updateDecision(userId: string, workspaceId: string, projec
     if (!locked.length) throw new DecisionError("Decision not found", 404);
     const existing = await tx.decision.findUniqueOrThrow({ where: { id } });
     if (existing.version !== input.expectedVersion) throw new DecisionError("Decision changed; reload and try again", 409);
+    if (input.reviewed) {
+      if (existing.status !== "DECIDED" || !existing.reviewDate || existing.ownerId !== userId) {
+        throw new DecisionError("Only the owner can complete this scheduled review.", 403);
+      }
+      if (Object.keys(input).some(field => !["reviewed", "expectedVersion"].includes(field))) {
+        throw new DecisionError("Save changes before completing the review.");
+      }
+      await tx.decision.update({ where: { id }, data: { reviewDate: null, version: { increment: 1 } } });
+      return snapshot(tx, id, userId, "REVIEWED");
+    }
     const status = input.status ?? existing.status;
     if (existing.status === "SUPERSEDED") throw new DecisionError("Superseded decisions cannot be edited", 409);
     if (existing.status === "DECIDED" && status === "DRAFT") throw new DecisionError("Decided decisions cannot be returned to draft", 409);
     if (existing.status === "DRAFT" && status === "SUPERSEDED") throw new DecisionError("A draft cannot be superseded", 409);
     if (input.replacementId && status !== "SUPERSEDED") throw new DecisionError("Replacement is only valid when superseding");
     const next = { ...existing, ...fields(input) };
+    if (status === "DRAFT" && !next.title.trim()) throw new DecisionError("Give your draft a title before saving.");
     if (status !== "DRAFT" && (!next.title?.trim() || !next.question?.trim() || !next.outcome?.trim() || !next.rationale?.trim() || !next.ownerId)) throw new DecisionError("Title, question, decision, rationale and owner are required");
     await assertMembers(tx, workspaceId, projectId, [...(input.ownerId ? [input.ownerId] : []), ...(input.participantIds ?? []), ...(status !== "DRAFT" && next.ownerId ? [next.ownerId] : [])]);
     if (status === "SUPERSEDED") {

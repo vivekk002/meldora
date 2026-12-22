@@ -2,6 +2,7 @@
 
 import { announceContextChange } from "@/lib/context-change";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, FolderKanban, Plus, Search, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -214,8 +215,9 @@ export function WorkspaceDirectory({
         <div className="rounded-xl border border-dashed border-border bg-card p-8">
           <h2 className="font-medium text-foreground">No workspaces yet</h2>
           <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-            Create a workspace for your team or accept an invitation from someone already using Meldora.
+            Create a workspace for your team or check your invitations to join an existing one.
           </p>
+          <Button asChild variant="outline" size="sm" className="mr-2 mt-4"><Link href="/dashboard/invitations">Your invitations</Link></Button>
           <Button size="sm" className="mt-4" onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" /> Create workspace
           </Button>

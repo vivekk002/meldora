@@ -26,6 +26,7 @@ model User {
   tasks         Task[]
   assignedTasks TaskAssignee[]
   messages      Message[]
+  typing        ChatTyping[]
   comments      Comment[]
   activities    Activity[]
   notifications Notification[]
@@ -65,6 +66,7 @@ model Workspace {
   channels   Channel[]
   activities Activity[]
   invitations Invitation[]
+  invitationEmailQuota InvitationEmailQuota?
   notifications Notification[]
   appNotifications AppNotification[]
   decisions   Decision[]
@@ -104,6 +106,7 @@ model ProjectRole {
   permissions String[] @default([])
   project     Project @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   members     ProjectMember[]
+  invitations Invitation[]
 
   @@unique([id, projectId, workspaceId])
   @@unique([projectId, name])
@@ -159,6 +162,7 @@ model Decision {
   participants    DecisionParticipant[]
   links           DecisionLink[]
   revisions       DecisionRevision[]
+  reviewDeliveries DecisionReviewDelivery[]
   githubPullRequestLinks GitHubPullRequestLink[]
   appNotifications AppNotification[]
   messageLinks MessageWorkLink[]
@@ -363,9 +367,10 @@ model WorkspaceGitHubRepository {
   createdAt           DateTime                      @default(now())
   updatedAt           DateTime                      @updatedAt
   workspace           Workspace                     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  connection          WorkspaceGitHubConnection     @relation(fields: [connectionId, workspaceId, installationId], references: [id, workspaceId, installationId], onDelete: Cascade)
+  connection          WorkspaceGitHubConnection     @relation(fields: [connectionId, workspaceId, installationId], references: [id, workspaceId, installationId], onDelete: Cascade, map: "WorkspaceGitHubRepository_connectionId_workspaceId_installation")
   repository          GitHubRepository              @relation(fields: [repositoryId, installationId], references: [id, installationId], onDelete: Cascade)
   selectedBy          User                          @relation("GitHubRepositorySelector", fields: [selectedById], references: [id], onDelete: Restrict)
+  taskIssues          TaskIssueLink[]
   issues              GitHubIssueReference[]
   pullRequests        GitHubPullRequestReference[]
   deployments         GitHubDeploymentReference[]
@@ -418,7 +423,7 @@ model GitHubPullRequestReference {
   repositoryMapping     WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   links                 GitHubPullRequestLink[]
 
-  @@unique([repositoryMappingId, githubPullRequestId])
+  @@unique([repositoryMappingId, githubPullRequestId], map: "GitHubPullRequestReference_repositoryMappingId_githubPullReques")
   @@unique([repositoryMappingId, number])
   @@unique([id, workspaceId])
   @@index([workspaceId, updatedAt])
@@ -439,7 +444,7 @@ model GitHubDeploymentReference {
   lastSyncedAt          DateTime @default(now())
   repositoryMapping     WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
 
-  @@unique([repositoryMappingId, githubDeploymentId])
+  @@unique([repositoryMappingId, githubDeploymentId], map: "GitHubDeploymentReference_repositoryMappingId_githubDeploymentI")
   @@index([workspaceId, updatedAt])
 }
 
@@ -538,13 +543,13 @@ model AppNotification {
   readAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now())
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  recipient User @relation("UpdateRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
-  actor User @relation("UpdateActor", fields: [actorId], references: [id], onDelete: Cascade)
-  task Task? @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  document Document? @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  decision Decision? @relation(fields: [decisionId], references: [id], onDelete: Cascade)
-  channel Channel? @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  recipient User @relation("UpdateRecipient", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  actor User @relation("UpdateActor", fields: [actorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  document Document? @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  decision Decision? @relation(fields: [decisionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  channel Channel? @relation(fields: [channelId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   @@index([recipientId, readAt, updatedAt])
 }
 
@@ -597,19 +602,19 @@ model DocumentTaskLink {
   documentId String
   taskId String
   createdAt DateTime @default(now())
-  document Document @relation(fields: [documentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
-  task Task @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  document Document @relation(fields: [documentId, workspaceId], references: [id, workspaceId], onDelete: Cascade, map: "DocumentTaskLink_document_fkey")
+  task Task @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade, map: "DocumentTaskLink_task_fkey")
   @@id([documentId, taskId])
-  @@index([workspaceId, taskId])
+  @@index([workspaceId, taskId], map: "DocumentTaskLink_workspace_task_idx")
 }
 
 model MessageDocument {
   messageId String @id
   documentId String
   workspaceId String
-  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  document Document @relation(fields: [documentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
-  @@index([workspaceId, documentId])
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade, map: "MessageDocument_message_fkey")
+  document Document @relation(fields: [documentId, workspaceId], references: [id, workspaceId], onDelete: Cascade, map: "MessageDocument_document_fkey")
+  @@index([workspaceId, documentId], map: "MessageDocument_workspace_document_idx")
 }
 
 model DocumentAttachment {
@@ -622,6 +627,11 @@ model DocumentAttachment {
 }
 
 model Invitation {
+  projectId     String?
+  projectRoleId String?
+  projectRole   ProjectRole? @relation(fields: [projectRoleId, projectId, workspaceId], references: [id, projectId, workspaceId], onDelete: Cascade)
+
+  @@index([projectRoleId, projectId, workspaceId])
   id          String   @id @default(cuid())
   email       String
   role        Role     @default(MEMBER)
@@ -636,7 +646,14 @@ model Invitation {
   @@index([email])
 }
 
+model InvitationEmailQuota {
+  workspaceId String   @id
+  attempts    DateTime[] @default([]) @db.Timestamp(3)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
 model Task {
+  version     Int         @default(0)
   id          String      @id @default(cuid())
   title       String
   description String?     @db.Text
@@ -653,6 +670,7 @@ model Task {
   projectId   String?
   project     Project? @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   
+  issueLinks  TaskIssueLink[]
   assignees   TaskAssignee[]
   comments    Comment[]
   activities  Activity[]
@@ -683,6 +701,32 @@ enum Priority {
   URGENT
 }
 
+model DecisionReviewDelivery {
+  decisionId String
+  ownerId String
+  reviewDate DateTime @db.Date
+  stage String
+  attemptedAt DateTime @default(now())
+  sentAt DateTime?
+  decision Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@id([decisionId, ownerId, reviewDate, stage])
+}
+
+model TaskIssueLink {
+  id String @id @default(cuid())
+  workspaceId String
+  taskId String
+  repositoryMappingId String
+  number Int
+  createdAt DateTime @default(now())
+  task Task @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  repositoryMapping WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+
+  @@unique([taskId, repositoryMappingId, number])
+  @@index([repositoryMappingId, number])
+}
+
 model TaskAssignee {
   id     String @id @default(cuid())
   
@@ -708,8 +752,18 @@ model Channel {
   project     Project? @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   
   messages    Message[]
+  typing      ChatTyping[]
   appNotifications AppNotification[]
   @@index([projectId, workspaceId])
+}
+
+model ChatTyping {
+  channelId String
+  userId String
+  updatedAt DateTime @default(now())
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([channelId, userId])
 }
 
 model Message {

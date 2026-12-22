@@ -29,11 +29,10 @@ export default async function WorkspacePage() {
   const workspaceId = workspace.id;
   const readableWorkspace = authorizedWorkspaceWhere(session.user.id, "read");
 
-  const [documentsCount, tasksCount, decisionsCount, messagesCount, membersCount, activities, members, projects, activeProject, pendingInvitation] =
+  const [documentsCount, tasksCount, messagesCount, membersCount, activities, members, projects, activeProject, pendingInvitation] =
     await Promise.all([
       prisma.document.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read"), project: { is: projectPermissionScope(session.user.id, "view_work") } } }),
       prisma.task.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read"), project: { is: projectPermissionScope(session.user.id, "view_work") } } }),
-      prisma.decision.count({ where: { workspaceId, ...workspaceResourceScope(session.user.id, "read"), project: { is: projectPermissionScope(session.user.id, "view_work") } } }),
       prisma.message.count({ where: { channel: { workspaceId, ...channelScope(session.user.id, "view_chat") } } }),
       prisma.workspaceMember.count({ where: { workspaceId, workspace: readableWorkspace } }),
       prisma.activity.findMany({
@@ -62,6 +61,15 @@ export default async function WorkspacePage() {
   const documentProjectIds = new Set(documentProjects.map((project) => project.id));
   const quickActionProjects = projects.map((project) => ({ id: project.id, name: project.name, canCreateTask: taskProjectIds.has(project.id), canCreateDocument: documentProjectIds.has(project.id) }));
 
+  const decisionScope = activeProject && {
+    workspaceId, projectId: activeProject.id, status: "DECIDED" as const,
+    project: { is: projectPermissionScope(session.user.id, "view_work") },
+  };
+  const [decided, linked] = decisionScope ? await Promise.all([
+    prisma.decision.findFirst({ where: decisionScope, select: { id: true }, orderBy: { updatedAt: "desc" } }),
+    prisma.decision.findFirst({ where: { ...decisionScope, links: { some: {} } }, select: { id: true }, orderBy: { updatedAt: "desc" } }),
+  ]) : [null, null];
+
   const stats = [
     { label: "Tasks", value: tasksCount },
     { label: "Documents", value: documentsCount },
@@ -76,13 +84,13 @@ export default async function WorkspacePage() {
         userId={session.user.id}
         workspaceId={workspaceId}
         hasProject={projects.length > 0}
-        hasWork={tasksCount + documentsCount + decisionsCount > 0}
+        projectName={activeProject?.name}
+        decisionId={linked?.id ?? decided?.id}
+        hasLinkedWork={Boolean(linked)}
         hasTeam={membersCount > 1}
         hasInvitation={Boolean(pendingInvitation)}
         isAdmin={membership.role === "ADMIN"}
-        canCreateTask={taskProjects.length > 0}
-        canCreateDocument={documentProjects.length > 0}
-        canCreateDecision={decisionProjects.length > 0}
+        canCreateDecision={decisionProjects.some(p => p.id === activeProject?.id)}
         headerLeft={
           <div className="flex min-w-0 items-center gap-3.5">
             <div aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-base font-semibold text-primary">

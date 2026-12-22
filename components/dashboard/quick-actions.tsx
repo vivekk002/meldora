@@ -3,7 +3,7 @@
 import { announceContextChange } from "@/lib/context-change";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "./intent-link";
 import { BookOpenCheck, FilePlus2, ListPlus, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";

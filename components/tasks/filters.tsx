@@ -10,7 +10,10 @@ import {
 import { Button } from "../ui/button";
 import { X } from "lucide-react";
 
+import type { AssigneeOption } from "./assignees";
+
 interface FiltersProps {
+  members: AssigneeOption[]; assignee: string; onAssigneeChange: (id: string) => void;
   priority: string;
   status: string;
   onPriorityChange: (value: string) => void;
@@ -19,13 +22,13 @@ interface FiltersProps {
 }
 
 export default function Filters({
-  priority,
+  priority, members, assignee, onAssigneeChange,
   status,
   onPriorityChange,
   onStatusChange,
   onClear,
 }: FiltersProps) {
-  const hasFilters = priority !== "all" || status !== "all";
+  const hasFilters = assignee !== "all" || priority !== "all" || status !== "all";
 
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -55,6 +58,15 @@ export default function Filters({
         </SelectContent>
       </Select>
 
+      <Select value={assignee} onValueChange={onAssigneeChange}>
+        <SelectTrigger aria-label="Filter by assignee" className="w-full max-w-full sm:w-44"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All assignees</SelectItem>
+          <SelectItem value="me">Assigned to me</SelectItem>
+          <SelectItem value="unassigned">Unassigned</SelectItem>
+          {members.map(m => <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
       {hasFilters && (
         <Button variant="ghost" size="sm" onClick={onClear}>
           <X className="h-4 w-4" /> Clear

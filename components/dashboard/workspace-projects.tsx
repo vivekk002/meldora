@@ -3,7 +3,7 @@
 import { announceContextChange } from "@/lib/context-change";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "./intent-link";
 import { ArrowUpRight, FolderKanban } from "lucide-react";
 
 const PREVIEW_LIMIT = 4;

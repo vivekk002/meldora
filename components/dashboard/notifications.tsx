@@ -8,14 +8,17 @@ import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-type Notification = { id: string; readAt: string | null; actor: string; workspaceId: string | null; projectId?: string | null; workspace: string; type: string; title: string; href: string; source?: "app"; messageCount?: number };
+type Notification = { review?: string; id: string; readAt: string | null; actor: string; workspaceId: string | null; projectId?: string | null; workspace: string; type: string; title: string; href: string; source?: "app"; messageCount?: number };
 
 function description(item: Notification) {
   switch (item.type) {
     case "INVITATION": return `You're invited to join ${item.workspace}`;
     case "TASK_CREATED": return `${item.actor} created a task: ${item.title}`;
     case "DOCUMENT_CREATED": return `${item.actor} created a document: ${item.title}`;
+    case "TASK_ASSIGNED": return `${item.actor} assigned you to ${item.title}`;
+    case "DOCUMENT_COMMENT": return `${item.actor} commented on ${item.title}`;
     case "TASK_STATUS": return `${item.actor} changed the status of a task: ${item.title}`;
+    case "DECISION_REVIEW": return `${item.review} · ${item.title}`;
     case "DECISION_CREATED": return `${item.actor} created a decision: ${item.title || "Untitled decision"}`;
     case "DECISION_STATUS": return `${item.actor} changed a decision's status: ${item.title || "Untitled decision"}`;
     case "DOCUMENT_LINKED": return `${item.actor} linked a document: ${item.title}`;
@@ -64,7 +67,7 @@ export function Notifications() {
         if (!projectResponse.ok) throw new Error();
         announceContextChange();
       }
-      if (item.type !== "CHAT_MESSAGE") {
+      if (item.type !== "CHAT_MESSAGE" && item.type !== "DECISION_REVIEW") {
         const response = await fetch("/api/v1/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id, source: item.source }) });
         if (!response.ok) throw new Error();
         await refresh();

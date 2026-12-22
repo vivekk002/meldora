@@ -6,6 +6,8 @@ import { getActiveWorkspace } from "@/lib/active-workspace";
 import { saveProjectRole, deleteProjectRole, InvalidProjectRole, ProjectNotFound, ProjectRoleInUse } from "@/lib/project-service";
 import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { logger } from "@/lib/logger";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 const idSchema = z.string().min(1).max(128);
 type Context = { params: Promise<{ projectId: string }> };
@@ -16,11 +18,13 @@ async function mutate(request: Request, context: Context, operation: "create" | 
   const workspace = await getActiveWorkspace(session.user.id);
   if (!workspace) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
   const { projectId } = await context.params;
-  const body = await request.json().catch(() => null);
-  if (!idSchema.safeParse(projectId).success || !body || (operation !== "create" && !idSchema.safeParse(body.roleId).success)) return NextResponse.json({ error: "Invalid project or role" }, { status: 400 });
+  const input = await readBoundedJson(request, SMALL_JSON_BODY_MAX_BYTES);
+  if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  const body = ("value" in input ? input.value : null) as { roleId?: unknown; name?: unknown; permissions?: unknown } | null;
+  if (!idSchema.safeParse(projectId).success || !body || (operation !== "create" && (typeof body.roleId !== "string" || !idSchema.safeParse(body.roleId).success))) return NextResponse.json({ error: "Invalid project or role" }, { status: 400 });
   try {
-    if (operation === "delete") await deleteProjectRole(session.user.id, workspace.workspaceId, projectId, body.roleId);
-    else await saveProjectRole(session.user.id, workspace.workspaceId, projectId, { name: body.name, permissions: body.permissions }, operation === "update" ? body.roleId : undefined);
+    if (operation === "delete") await deleteProjectRole(session.user.id, workspace.workspaceId, projectId, body.roleId as string);
+    else await saveProjectRole(session.user.id, workspace.workspaceId, projectId, { name: body.name, permissions: body.permissions }, operation === "update" ? body.roleId as string : undefined);
     return NextResponse.json({ ok: true }, { status: operation === "create" ? 201 : 200 });
   } catch (error) {
     if (error instanceof ZodError) return NextResponse.json({ error: error.issues[0]?.message ?? "Invalid role" }, { status: 400 });

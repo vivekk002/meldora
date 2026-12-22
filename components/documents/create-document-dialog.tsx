@@ -1,5 +1,7 @@
 "use client";
 
+import { trackFunnelEvent } from "@/lib/analytics";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/button";
@@ -41,6 +43,7 @@ export default function CreateDocumentDialog({
         body: JSON.stringify({ title: title.trim(), workspaceId }),
       });
       if (res.ok) {
+        trackFunnelEvent("activation_milestone", { kind: "document" });
         const doc = await res.json();
         router.push(`/dashboard/documents/${doc.id}`);
       } else setError("Could not create the document. Please try again.");

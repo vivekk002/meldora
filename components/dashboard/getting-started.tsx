@@ -1,19 +1,20 @@
 "use client";
 
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
-import Link from "next/link";
+import { templatePath } from "@/lib/decision-template";
+import Link from "./intent-link";
 import { Check, Circle, X } from "lucide-react";
 
 type Props = {
   userId: string;
   workspaceId: string;
   hasProject: boolean;
-  hasWork: boolean;
+  projectName?: string;
+  decisionId?: string;
+  hasLinkedWork: boolean;
   hasTeam: boolean;
   hasInvitation: boolean;
   isAdmin: boolean;
-  canCreateTask: boolean;
-  canCreateDocument: boolean;
   canCreateDecision: boolean;
   headerLeft: ReactNode;
   headerStats: ReactNode;
@@ -21,9 +22,9 @@ type Props = {
 
 const eventName = "meldora:onboarding-change";
 
-export function GettingStarted({ userId, workspaceId, hasProject, hasWork, hasTeam, hasInvitation, isAdmin, canCreateTask, canCreateDocument, canCreateDecision, headerLeft, headerStats }: Props) {
-  const storageKey = `meldora:getting-started:v1:${userId}:${workspaceId}`;
-  const allCoreComplete = hasProject && hasWork;
+export function GettingStarted({ userId, workspaceId, hasProject, projectName, decisionId, hasLinkedWork, hasTeam, hasInvitation, isAdmin, canCreateDecision, headerLeft, headerStats }: Props) {
+  const storageKey = `meldora:getting-started:v2:${userId}:${workspaceId}`;
+  const allCoreComplete = hasProject && hasLinkedWork;
   const [override, setOverride] = useState<boolean | null>(null);
   const subscribe = useCallback((listener: () => void) => {
     window.addEventListener("storage", listener);
@@ -44,15 +45,21 @@ export function GettingStarted({ userId, workspaceId, hasProject, hasWork, hasTe
     setOverride(value);
     try { window.localStorage.setItem(storageKey, value ? "shown" : "hidden"); window.dispatchEvent(new Event(eventName)); } catch { /* Keep the choice for this page. */ }
   }
-  const coreCompleted = 1 + Number(hasProject) + Number(hasWork);
-  const canCreateWork = canCreateTask || canCreateDocument || canCreateDecision;
-  const creationOptions = [canCreateTask && "a task", canCreateDocument && "a document", canCreateDecision && "a decision"].filter(Boolean);
-  const creationText = creationOptions.length > 1 ? `${creationOptions.slice(0, -1).join(", ")} or ${creationOptions.at(-1)}` : creationOptions[0];
+  const coreCompleted = Number(hasProject) + Number(Boolean(decisionId)) + Number(hasLinkedWork);
+  const record = decisionId ? `/dashboard/decisions?decision=${encodeURIComponent(decisionId)}` : "/dashboard/decisions";
   const steps = [
-    { id: "workspace", title: "Workspace ready", description: "Your workspace is where your team comes together.", done: true },
-    { id: "project", title: hasProject ? "Project ready" : "Choose a project", description: hasProject ? "A project is available for your work and conversations." : isAdmin ? "Create a project to organize work and conversations." : "Ask a workspace admin for access to project work.", done: hasProject, href: "/dashboard/projects", action: "View projects" },
-    { id: "team", title: isAdmin ? "Bring in your team" : "Meet your team", description: hasTeam ? "Other people are already in this workspace." : isAdmin ? hasInvitation ? "An invitation has been created. Share the link so your teammate can join." : "Invite a teammate now or come back to this later." : "See who is in your workspace.", done: hasTeam || (isAdmin && hasInvitation), href: "/dashboard/team", action: "Open team", optional: true },
-    { id: "work", title: canCreateWork ? "Start your first piece of work" : "Explore project work", description: hasWork ? "A task, document or decision is available in an accessible project." : canCreateWork ? `Choose a project below, then use Quick actions to start ${creationText}.` : "Open an accessible project to see its tasks, documents and decisions.", done: hasWork, href: hasProject ? canCreateWork ? "#quick-actions-heading" : "#workspace-projects-heading" : "/dashboard/projects", action: hasProject ? canCreateWork ? "Go to quick actions" : "View projects" : "View projects" },
+    { id: "project", title: hasProject ? "Project ready" : "Choose a project",
+      description: projectName ? `You’re working in ${projectName}.` : isAdmin ? "Create a project to organize your work." : "Ask an admin for access to project work.",
+      done: hasProject, href: "/dashboard/projects", action: "View projects" },
+    { id: "decision", title: canCreateDecision ? "Record a decision" : "Explore decisions",
+      description: decisionId ? "Your project has a recorded decision." : canCreateDecision ? "Adapt the upload example, save a draft and mark it decided when the team agrees." : "Look for a choice your team has made and read the rationale.",
+      done: Boolean(decisionId), href: hasProject ? canCreateDecision && !decisionId ? templatePath : record : undefined, action: canCreateDecision && !decisionId ? "Use the template" : "Open decisions" },
+    { id: "link", title: canCreateDecision ? "Connect the work" : "Follow a link",
+      description: hasLinkedWork ? "Open the decision to find its task or document." : canCreateDecision ? "Create a task or document, then edit the decision to link it under Related tasks or Related documents." : "Look for tasks or documents linked to a decision.",
+      done: hasLinkedWork, href: decisionId ? record : undefined, action: "Open decision" },
+    { id: "team", title: isAdmin ? "Invite a teammate" : "Meet your team", optional: true,
+      description: hasTeam ? "Copy the decision link and ask a teammate to find the rejected option." : hasInvitation ? "Share the invitation link so a teammate can join." : isAdmin ? "Choose their project and role, then share the invitation link." : "Find teammates in this workspace.",
+      done: hasTeam, href: "/dashboard/team", action: isAdmin && !hasTeam ? "Manage invites" : "Open team" },
   ];
   return (
     <>
@@ -98,9 +105,9 @@ export function GettingStarted({ userId, workspaceId, hasProject, hasWork, hasTe
                       </span>
                     </div>
                     <h3 className="text-sm font-medium text-foreground">{step.title}</h3>
-                    <p className="text-xs leading-5 text-muted-foreground">{step.description}</p>
+                    <p className="break-words text-xs leading-5 text-muted-foreground">{step.description}</p>
                   </div>
-                  {step.href && (!step.done || step.id === "team") && (
+                  {step.href && (!step.done || step.id !== "project") && (
                     <Link href={step.href} className="inline-flex min-h-8 items-center text-xs font-medium text-primary underline-offset-4 hover:underline">
                       {step.action}
                     </Link>

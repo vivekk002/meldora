@@ -14,6 +14,8 @@
     "start": "node server.cjs",
     "seo:local": "node server.cjs --seo-audit",
     "lint": "eslint",
+    "release:check": "node config/release-check.cjs",
+    "release:database": "node config/release-database.cjs",
     "test:e2e": "playwright test",
     "test:unit": "vitest run",
     "db:generate": "node config/run-env.cjs prisma generate",

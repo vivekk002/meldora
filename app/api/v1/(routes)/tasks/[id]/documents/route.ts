@@ -6,6 +6,8 @@ import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { getActiveProject, projectWorkScope } from "@/lib/active-project";
 import { lockProjectPermission } from "@/lib/project-authorization";
 import { notifyWorkspace } from "@/lib/app-notifications";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -31,14 +33,17 @@ async function change(request: Request, { params }: Params, remove: boolean) {
   const project = await getActiveProject(session.user.id, membership.workspaceId);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
   const { id } = await params;
-  const body = await request.json().catch(() => null);
+  const input = await readBoundedJson(request, SMALL_JSON_BODY_MAX_BYTES);
+  if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  const body = ("value" in input ? input.value : null) as { documentId?: unknown } | null;
   if (typeof body?.documentId !== "string" || !body.documentId || body.documentId.length > 128) return NextResponse.json({ error: "Invalid document" }, { status: 400 });
+  const documentId = body.documentId;
   try {
     const ok = await prisma.$transaction(async (tx) => {
       await lockProjectPermission(tx, session.user.id, membership.workspaceId, project.id, "manage_tasks");
       const [task, document] = await Promise.all([
         tx.task.findFirst({ where: { id, workspaceId: membership.workspaceId, projectId: project.id }, select: { id: true, creatorId: true } }),
-        tx.document.findFirst({ where: { id: body.documentId, workspaceId: membership.workspaceId, projectId: project.id }, select: { id: true, authorId: true } }),
+        tx.document.findFirst({ where: { id: documentId, workspaceId: membership.workspaceId, projectId: project.id }, select: { id: true, authorId: true } }),
       ]);
       if (!task || !document) return false;
       if (remove) await tx.$executeRaw`DELETE FROM "DocumentTaskLink" WHERE "taskId" = ${id} AND "documentId" = ${body.documentId} AND "workspaceId" = ${membership.workspaceId}`;

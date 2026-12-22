@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { notifyWorkspace } from "@/lib/app-notifications";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 type Params = { params: Promise<{ id: string }> };
 class LastWorkspaceAdmin extends Error {}
@@ -16,9 +18,12 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
 
     const { id } = await params;
-    const { role } = await req.json();
+    const body = await readBoundedJson(req, SMALL_JSON_BODY_MAX_BYTES);
+    if ("error" in body && body.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+    const input = ("value" in body ? body.value : null) as { role?: unknown } | null;
+    const role = input?.role;
 
-    if (!role || !["ADMIN", "MEMBER", "VIEWER"].includes(role)) {
+    if (typeof role !== "string" || !["ADMIN", "MEMBER", "VIEWER"].includes(role)) {
       return NextResponse.json({ error: "Invalid role" }, { status: 400 });
     }
 

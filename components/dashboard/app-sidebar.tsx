@@ -3,7 +3,7 @@
 import { announceContextChange } from "@/lib/context-change";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "./intent-link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { BookOpenCheck, Check, CheckSquare, ChevronsUpDown, FileText, FolderKanban, Github, Globe, History, Home, Layers, Mail, MessageSquare, Plus, Settings, Users } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";

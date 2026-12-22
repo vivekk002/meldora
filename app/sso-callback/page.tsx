@@ -1,16 +1,15 @@
 "use client";
 
 import { HandleSSOCallback } from "@clerk/nextjs";
+import { openAccount, savedAuthOptions } from "@/lib/complete-auth";
 import { useRouter } from "next/navigation";
 
 export default function SSOCallback() {
   const router = useRouter();
   return <HandleSSOCallback
-    navigateToApp={({ session, decorateUrl }) => {
+    navigateToApp={async ({ session, decorateUrl }) => {
       if (session?.currentTask) return;
-      const url = decorateUrl("/auth/complete");
-      if (url.startsWith("http")) window.location.href = url;
-      else router.replace(url);
+      await openAccount(savedAuthOptions(), decorateUrl, router.replace);
     }}
     navigateToSignIn={() => router.replace("/login")}
     navigateToSignUp={() => router.replace("/signup")}

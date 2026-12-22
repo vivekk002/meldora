@@ -1,5 +1,9 @@
 "use client";
 
+import { Assignees, type AssigneeOption } from "./assignees";
+import { trackFunnelEvent } from "@/lib/analytics";
+import { TASK_DESCRIPTION_MAX_LENGTH, TASK_TITLE_MAX_LENGTH } from "@/lib/task-limits";
+
 import { useEffect, useState } from "react";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
@@ -17,14 +21,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 interface AddTaskDialogueProps {
   open: boolean;
   setOpen: (open: boolean) => void;
+  members: AssigneeOption[];
   onCreated: () => void;
 }
 
 export default function AddTaskDialogue({
   open,
   setOpen,
-  onCreated,
+  onCreated, members,
 }: AddTaskDialogueProps) {
+  const [assigneeIds, setAssignees] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
@@ -34,15 +40,16 @@ export default function AddTaskDialogue({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!open || !(title.trim() || description.trim() || date || priority !== "MEDIUM" || status !== "TODO")) return;
+    if (!open || !(assigneeIds.length || title.trim() || description.trim() || date || priority !== "MEDIUM" || status !== "TODO")) return;
     const guard = (event: Event) => { if (!window.confirm("Your new task is not saved. Switch anyway?")) event.preventDefault(); };
     window.addEventListener("meldora:before-context-change", guard);
     return () => window.removeEventListener("meldora:before-context-change", guard);
-  }, [open, title, description, date, priority, status]);
+  }, [open, title, description, date, priority, status, assigneeIds]);
 
   if (!open) return null;
 
   const reset = () => {
+    setAssignees([]);
     setTitle("");
     setDescription("");
     setPriority("MEDIUM");
@@ -59,7 +66,7 @@ export default function AddTaskDialogue({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: title.trim(),
+          title: title.trim(), assigneeIds,
           description: description.trim() || null,
           priority,
           status,
@@ -67,6 +74,7 @@ export default function AddTaskDialogue({
         }),
       });
       if (res.ok) {
+        trackFunnelEvent("activation_milestone", { kind: "task" });
         reset();
         setOpen(false);
         onCreated();
@@ -94,6 +102,7 @@ export default function AddTaskDialogue({
             <Label htmlFor="new-task-title">Title</Label>
             <Input
               id="new-task-title"
+              maxLength={TASK_TITLE_MAX_LENGTH}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Task title"
@@ -103,6 +112,7 @@ export default function AddTaskDialogue({
             <Label htmlFor="new-task-description">Description</Label>
             <textarea
               id="new-task-description"
+              maxLength={TASK_DESCRIPTION_MAX_LENGTH}
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -111,9 +121,10 @@ export default function AddTaskDialogue({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>Due Date</Label>
-            <DatePicker date={date} setDate={setDate} />
+            <Label htmlFor="new-task-due-date">Due Date</Label>
+            <DatePicker id="new-task-due-date" date={date} setDate={setDate} />
           </div>
+          <Assignees members={members} ids={assigneeIds} onChange={setAssignees} />
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="new-task-priority">Priority</Label>

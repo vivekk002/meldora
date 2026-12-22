@@ -1,5 +1,6 @@
 "use client";
 
+import { trackFunnelEvent } from "@/lib/analytics";
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ export function SocialAuth({ role }: { role?: "ADMIN" | "MEMBER" }) {
         router.push("/auth/complete");
         return;
       }
+      if (role) trackFunnelEvent("signup_started", { method: "oauth" });
       const result = await signIn.sso({
         strategy,
         redirectUrl: "/auth/complete",

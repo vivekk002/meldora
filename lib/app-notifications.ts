@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 
-type EventType = "CHAT_MESSAGE" | "TASK_STATUS" | "DECISION_CREATED" | "DECISION_STATUS" | "MEMBER_JOINED" | "ROLE_CHANGED" | "DOCUMENT_LINKED" | "DOCUMENT_UPDATED";
+type EventType = "CHAT_MESSAGE" | "TASK_ASSIGNED" | "DOCUMENT_COMMENT" | "TASK_STATUS" | "DECISION_CREATED" | "DECISION_STATUS" | "MEMBER_JOINED" | "ROLE_CHANGED" | "DOCUMENT_LINKED" | "DOCUMENT_UPDATED";
 type Event = { workspaceId: string; actorId: string; type: EventType; taskId?: string; documentId?: string; decisionId?: string; channelId?: string; recipientId?: string; adminsOnly?: boolean };
 
 /** Persist notifications with the change that caused them. Current membership is rechecked on read. */

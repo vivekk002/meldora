@@ -1,8 +1,11 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { Prisma } from "@prisma/client";
+import { reviewLabel, reviewWindow } from "@/lib/decision-reviews";
 import { projectPermissionScope } from "@/lib/active-project";
 
 type AppItem = { id: string; readAt: Date | null; createdAt: Date; actor: string | null; workspaceId: string; workspace: string; projectId: string | null; type: string; title: string | null; resourceId: string | null; messageCount: number };
@@ -30,14 +33,19 @@ export async function GET(request?: Request) {
     AND EXISTS (SELECT 1 FROM "WorkspaceMember" wm WHERE wm."workspaceId" = n."workspaceId" AND wm."userId" = ${session.user.id})
     AND CASE
       WHEN n."type" = 'CHAT_MESSAGE' THEN c."id" IS NOT NULL AND c."isPrivate" = false AND c."workspaceId" = n."workspaceId" AND (c."projectId" IS NULL OR ${projectVisible(Prisma.sql`c."projectId"`, "view_chat")})
-      WHEN n."type" = 'TASK_STATUS' THEN t."id" IS NOT NULL AND t."workspaceId" = n."workspaceId" AND ${projectVisible(Prisma.sql`t."projectId"`)}
+      WHEN n."type" IN ('TASK_STATUS', 'TASK_ASSIGNED') THEN t."id" IS NOT NULL AND t."workspaceId" = n."workspaceId" AND ${projectVisible(Prisma.sql`t."projectId"`)}
       WHEN n."type" IN ('DECISION_CREATED', 'DECISION_STATUS') THEN dec."id" IS NOT NULL AND dec."workspaceId" = n."workspaceId" AND ${projectVisible(Prisma.sql`dec."projectId"`)}
-      WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN d."id" IS NOT NULL AND d."workspaceId" = n."workspaceId" AND ${projectVisible(Prisma.sql`d."projectId"`)}
+      WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED', 'DOCUMENT_COMMENT') THEN d."id" IS NOT NULL AND d."workspaceId" = n."workspaceId" AND ${projectVisible(Prisma.sql`d."projectId"`)}
       WHEN n."type" IN ('MEMBER_JOINED', 'ROLE_CHANGED') THEN true
       ELSE false END`;
   const joins = Prisma.sql`FROM "AppNotification" n JOIN "Workspace" w ON w."id" = n."workspaceId" JOIN "User" actor ON actor."id" = n."actorId"
     LEFT JOIN "Task" t ON t."id" = n."taskId" LEFT JOIN "Document" d ON d."id" = n."documentId" LEFT JOIN "Decision" dec ON dec."id" = n."decisionId" LEFT JOIN "Channel" c ON c."id" = n."channelId"`;
-  const [items, unread, invitations, appItems, appUnread] = await Promise.all([
+  const reviewScope = {
+    ownerId: session.user.id, status: "DECIDED" as const, reviewDate: { lte: reviewWindow().end },
+    project: { is: projectPermissionScope(session.user.id, "view_work") },
+    workspace: { members: { some: { userId: session.user.id } } },
+  };
+  const [items, unread, invitations, appItems, appUnread, reviews, reviewCount] = await Promise.all([
     prisma.notification.findMany({
       where: scope,
       orderBy: { createdAt: "desc" }, take: fetchLimit,
@@ -49,12 +57,22 @@ export async function GET(request?: Request) {
       select: { id: true, token: true, createdAt: true, workspace: { select: { name: true } } },
       orderBy: { createdAt: "desc" }, take: fetchLimit,
     }) : Promise.resolve([]),
-    prisma.$queryRaw<AppItem[]>`SELECT n."id", n."readAt", n."updatedAt" AS "createdAt", actor."name" AS "actor", n."workspaceId", w."name" AS "workspace", n."type", n."messageCount", CASE WHEN n."type" = 'CHAT_MESSAGE' THEN c."projectId" WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN d."projectId" ELSE COALESCE(t."projectId", dec."projectId") END AS "projectId", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN d."title" ELSE COALESCE(t."title", dec."title", c."name") END AS "title", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED') THEN n."documentId" ELSE COALESCE(n."taskId", n."decisionId", n."channelId") END AS "resourceId" ${joins} WHERE ${accessible} ORDER BY n."updatedAt" DESC, n."id" DESC LIMIT ${fetchLimit}`,
+    prisma.$queryRaw<AppItem[]>`SELECT n."id", n."readAt", n."updatedAt" AS "createdAt", actor."name" AS "actor", n."workspaceId", w."name" AS "workspace", n."type", n."messageCount", CASE WHEN n."type" = 'CHAT_MESSAGE' THEN c."projectId" WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED', 'DOCUMENT_COMMENT') THEN d."projectId" ELSE COALESCE(t."projectId", dec."projectId") END AS "projectId", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED', 'DOCUMENT_COMMENT') THEN d."title" ELSE COALESCE(t."title", dec."title", c."name") END AS "title", CASE WHEN n."type" IN ('DOCUMENT_LINKED', 'DOCUMENT_UPDATED', 'DOCUMENT_COMMENT') THEN n."documentId" ELSE COALESCE(n."taskId", n."decisionId", n."channelId") END AS "resourceId" ${joins} WHERE ${accessible} ORDER BY n."updatedAt" DESC, n."id" DESC LIMIT ${fetchLimit}`,
     prisma.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) AS "count" ${joins} WHERE ${accessible} AND n."readAt" IS NULL`,
+    prisma.decision.findMany({
+      where: reviewScope, orderBy: [{ reviewDate: "asc" }, { id: "asc" }], take: fetchLimit,
+      select: { id: true, title: true, reviewDate: true, projectId: true, workspaceId: true, workspace: { select: { name: true } } },
+    }),
+    prisma.decision.count({ where: reviewScope }),
   ]);
   const invitationCount = verifiedEmail ? await prisma.invitation.count({ where: { email: { equals: verifiedEmail, mode: "insensitive" }, expiresAt: { gt: new Date() }, workspace: { members: { none: { userId: session.user.id } } } } }) : 0;
-  const newItems = appItems.map((item) => ({ ...item, actor: item.actor || "A teammate", title: item.title || "", href: item.type === "CHAT_MESSAGE" ? `/dashboard/chat?${item.projectId ? `scope=project&project=${encodeURIComponent(item.projectId)}&` : ""}channel=${encodeURIComponent(item.resourceId!)}` : item.type === "TASK_STATUS" ? `/dashboard/tasks?task=${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DOCUMENT_") ? `/dashboard/documents/${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DECISION_") ? `/dashboard/decisions?decision=${encodeURIComponent(item.resourceId!)}` : "/dashboard/team", source: "app" }));
-  const combined = [...invitations.map((inv) => ({ id: inv.id, readAt: null, createdAt: inv.createdAt, actor: "", workspaceId: null, workspace: inv.workspace.name, type: "INVITATION", title: "", href: `/invite/${encodeURIComponent(inv.token)}` })), ...newItems, ...items.map((n) => ({
+  const newItems = appItems.map((item) => ({ ...item, actor: item.actor || "A teammate", title: item.title || "", href: item.type === "CHAT_MESSAGE" ? `/dashboard/chat?${item.projectId ? `scope=project&project=${encodeURIComponent(item.projectId)}&` : ""}channel=${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("TASK_") ? `/dashboard/tasks?task=${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DOCUMENT_") ? `/dashboard/documents/${encodeURIComponent(item.resourceId!)}` : item.type.startsWith("DECISION_") ? `/dashboard/decisions?decision=${encodeURIComponent(item.resourceId!)}` : "/dashboard/team", source: "app" }));
+  const reminders = reviews.map(d => ({
+    id: "review-" + d.id, type: "DECISION_REVIEW", title: d.title, actor: "", readAt: null,
+    workspaceId: d.workspaceId, workspace: d.workspace.name, projectId: d.projectId,
+    review: reviewLabel(d.reviewDate!.toISOString()), href: `/dashboard/decisions?decision=${encodeURIComponent(d.id)}`,
+  }));
+  const activity = [...invitations.map((inv) => ({ id: inv.id, readAt: null, createdAt: inv.createdAt, actor: "", workspaceId: null, workspace: inv.workspace.name, type: "INVITATION", title: "", href: `/invite/${encodeURIComponent(inv.token)}` })), ...newItems, ...items.map((n) => ({
     id: n.id, readAt: n.readAt, createdAt: n.createdAt,
     actor: n.activity.user.name || "A teammate", workspaceId: n.workspaceId, workspace: n.workspace.name,
     projectId: n.activity.task?.projectId ?? n.activity.document?.projectId ?? null,
@@ -62,13 +80,16 @@ export async function GET(request?: Request) {
     title: n.activity.task?.title ?? n.activity.document?.title,
     href: n.activity.task ? `/dashboard/tasks?task=${encodeURIComponent(n.activity.task.id)}` : `/dashboard/documents/${encodeURIComponent(n.activity.document!.id)}`,
   }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
-  return NextResponse.json({ unread: unread + invitationCount + Number(appUnread[0]?.count ?? 0), items: combined.slice(page * pageSize, (page + 1) * pageSize), hasMore: combined.length > (page + 1) * pageSize });
+  const combined = [...reminders, ...activity];
+  return NextResponse.json({ unread: unread + reviewCount + invitationCount + Number(appUnread[0]?.count ?? 0), items: combined.slice(page * pageSize, (page + 1) * pageSize), hasMore: combined.length > (page + 1) * pageSize });
 }
 
 export async function PATCH(request: Request) {
   const session = await auth();
   if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = await request.json().catch(() => null);
+  const input = await readBoundedJson(request, SMALL_JSON_BODY_MAX_BYTES);
+  if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  const body = ("value" in input ? input.value : null) as { channelId?: unknown; through?: unknown; id?: unknown; source?: unknown } | null;
   if (typeof body?.channelId === "string" && body.channelId.length > 0 && body.channelId.length <= 128) {
     const through = typeof body.through === "string" ? new Date(body.through) : null;
     if (!through || Number.isNaN(through.getTime())) return NextResponse.json({ error: "Invalid read time" }, { status: 400 });

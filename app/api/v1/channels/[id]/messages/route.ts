@@ -8,6 +8,8 @@ import { notifyWorkspace } from "@/lib/app-notifications";
 import { Prisma } from "@prisma/client";
 import { channelScope } from "@/lib/channel-authorization";
 import { lockProjectPermission } from "@/lib/project-authorization";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { CHAT_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 import { publishChatChange } from "@/lib/realtime-events";
 
 type Params = { params: Promise<{ id: string }> };
@@ -92,15 +94,19 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id } = await params;
     const active = await getActiveWorkspace(session.user.id);
     if (!active) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
-    const { content, documentId, taskId, decisionId } = await req.json();
-    const targets = [documentId, taskId, decisionId].filter((value) => value !== undefined);
+    const body = await readBoundedJson(req, CHAT_JSON_BODY_MAX_BYTES);
+    if ("error" in body) return NextResponse.json({ error: body.error === "too_large" ? "Message request is too large" : "Invalid message" }, { status: body.error === "too_large" ? 413 : 400 });
+    if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) return NextResponse.json({ error: "Invalid message" }, { status: 400 });
+    const candidate = body.value as Record<string, unknown>;
+    const targets = [candidate.documentId, candidate.taskId, candidate.decisionId].filter((value) => value !== undefined);
 
-    if (typeof content !== "string" || (!content.trim() && !targets.length) || content.length > 4000 || targets.length > 1 || targets.some((value) => typeof value !== "string" || !value || value.length > 128)) {
+    if (typeof candidate.content !== "string" || (!candidate.content.trim() && !targets.length) || candidate.content.length > 4000 || targets.length > 1 || targets.some((value) => typeof value !== "string" || !value || value.length > 128)) {
       return NextResponse.json(
         { error: "Add a message or one project item; messages can have at most 4000 characters" },
         { status: 400 },
       );
     }
+    const { content, documentId, taskId, decisionId } = candidate as { content: string; documentId?: string; taskId?: string; decisionId?: string };
 
     const channel = await prisma.channel.findFirst({
       where: { id, workspaceId: active.workspaceId, ...channelScope(session.user.id, "send_messages") },

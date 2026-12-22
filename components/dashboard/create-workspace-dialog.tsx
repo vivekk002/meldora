@@ -1,5 +1,6 @@
 "use client";
 
+import { templatePath } from "@/lib/decision-template";
 import { announceContextChange } from "@/lib/context-change";
 import { trackFunnelEvent } from "@/lib/analytics";
 
@@ -33,7 +34,7 @@ export function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; o
       }
       trackFunnelEvent("workspace_created");
       announceContextChange();
-      window.location.assign("/dashboard/workspace");
+      window.location.assign(window.location.pathname === "/dashboard/decisions" && new URLSearchParams(window.location.search).get("template") === "decision" ? templatePath : "/dashboard/workspace");
     } catch {
       setError("Could not create the workspace. Check your connection and try again.");
       setLoading(false);

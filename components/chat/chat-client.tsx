@@ -521,7 +521,7 @@ export default function ChatClient({
                   className="-mx-2 flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/35"
                 >
                   <Avatar className="mt-0.5 size-8 shrink-0">
-                    <AvatarImage src={m.author.image ?? undefined} />
+                    <AvatarImage src={m.author.image ?? undefined} alt="" />
                     <AvatarFallback>
                       {(m.author.name ?? "?").charAt(0).toUpperCase()}
                     </AvatarFallback>

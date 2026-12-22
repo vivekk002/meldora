@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { createManagedProject, InvalidProjectMembers } from "@/lib/project-service";
 import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { logger } from "@/lib/logger";
+import { readBoundedJson } from "@/lib/bounded-json";
 
 export async function GET() {
   const session = await auth();
@@ -30,8 +31,9 @@ export async function POST(request: Request) {
   const workspace = await getActiveWorkspace(session.user.id);
   if (!workspace) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
   try {
-    const data = await request.json().catch(() => null);
-    const project = await createManagedProject(session.user.id, workspace.workspaceId, data);
+    const body = await readBoundedJson(request, 1024 * 1024);
+    if ("error" in body && body.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+    const project = await createManagedProject(session.user.id, workspace.workspaceId, "value" in body ? body.value : null);
     return NextResponse.json({ id: project.id, name: project.name }, { status: 201 });
   } catch (error) {
     if (error instanceof ZodError) return NextResponse.json({ error: error.issues[0]?.message ?? "Invalid project" }, { status: 400 });

@@ -2,11 +2,15 @@ import { auth } from "@/lib/auth";
 import { ACTIVE_WORKSPACE_COOKIE } from "@/lib/active-workspace";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = await request.json().catch(() => null);
+  const input = await readBoundedJson(request, SMALL_JSON_BODY_MAX_BYTES);
+  if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  const body = ("value" in input ? input.value : null) as { workspaceId?: unknown } | null;
   if (typeof body?.workspaceId !== "string" || !body.workspaceId || body.workspaceId.length > 128)
     return NextResponse.json({ error: "Invalid workspace" }, { status: 400 });
   const membership = await prisma.workspaceMember.findUnique({

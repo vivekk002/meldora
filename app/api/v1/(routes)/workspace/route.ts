@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { authorizedWorkspaceWhere } from "@/lib/workspace-authorization";
 import { createDefaultProject } from "@/lib/default-project";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { SMALL_JSON_BODY_MAX_BYTES } from "@/lib/request-limits";
 
 export const GET = async () => {
   try {
@@ -54,7 +56,9 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json().catch(() => null);
+    const input = await readBoundedJson(req, SMALL_JSON_BODY_MAX_BYTES);
+    if ("error" in input && input.error === "too_large") return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+    const body = ("value" in input ? input.value : null) as { name?: unknown } | null;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     if (!name || name.length > 80) {
       return NextResponse.json({ error: "Workspace name must contain 1 to 80 characters" }, { status: 400 });

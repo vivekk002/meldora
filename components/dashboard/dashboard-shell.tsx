@@ -1,10 +1,11 @@
 "use client";
 
+import { trackProjectAccess } from "@/lib/analytics";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { ReactNode, useEffect } from "react";
 import { Globe, LogOut, UserRound } from "lucide-react";
-import Link from "next/link";
+import Link from "./intent-link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ProjectSearch } from "@/components/dashboard/project-search";
 import { Notifications } from "@/components/dashboard/notifications";
@@ -15,6 +16,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 interface DashboardShellProps {
+  userId: string;
   children: ReactNode;
   username: string;
   role?: string;
@@ -26,7 +28,7 @@ interface DashboardShellProps {
   chatProjects: { id: string; name: string }[];
 }
 
-export function DashboardShell({ children, username, role, activeWorkspaceId, workspaces, activeProjectId, projects, chatProject, chatProjects }: DashboardShellProps) {
+export function DashboardShell({ userId, children, username, role, activeWorkspaceId, workspaces, activeProjectId, projects, chatProject, chatProjects }: DashboardShellProps) {
   const { user } = useUser();
   const { signOut } = useClerk();
   const pathname = usePathname();
@@ -39,6 +41,9 @@ export function DashboardShell({ children, username, role, activeWorkspaceId, wo
   const workspaceName = workspaces.find((item) => item.id === activeWorkspaceId)?.name;
   const projectName = isProjectChat ? displayedChatProject?.name : projects.find((item) => item.id === activeProjectId)?.name;
   const canViewProjectWork = projects.some((item) => item.id === contextProjectId);
+  useEffect(() => {
+    if (activeWorkspaceId && contextProjectId && projectContext) trackProjectAccess(userId, activeWorkspaceId);
+  }, [userId, activeWorkspaceId, contextProjectId, projectContext]);
   const isDirectory = pathname === "/dashboard";
   const isAccountRoute = pathname === "/dashboard/account";
   const isInvitationsRoute = pathname === "/dashboard/invitations";

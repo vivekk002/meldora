@@ -4,7 +4,8 @@ import { getActiveWorkspace } from "@/lib/active-workspace";
 import { prisma } from "@/lib/prisma";
 import { WorkspaceWriteDenied } from "@/lib/workspace-authorization";
 import { getActiveProject } from "@/lib/active-project";
-import { lockProjectPermission } from "@/lib/project-authorization";
+import { attachmentRejection } from "@/lib/attachment-scan";
+import { canAccessProject, lockProjectPermission } from "@/lib/project-authorization";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_BODY_SIZE = MAX_FILE_SIZE + 64 * 1024;
@@ -26,6 +27,9 @@ export async function POST(request: NextRequest) {
   const length = Number(request.headers.get("content-length"));
   if (Number.isFinite(length) && length > MAX_BODY_SIZE) return NextResponse.json({ error: "File must be 10 MB or smaller" }, { status: 413 });
   try {
+    if (!await canAccessProject(session.user.id, membership.workspaceId, project.id, "manage_documents")) {
+      return NextResponse.json({ error: "Document write access required." }, { status: 403 });
+    }
     const reader = request.body?.getReader();
     if (!reader) return NextResponse.json({ error: "Choose a file to upload" }, { status: 400 });
     const chunks: Uint8Array[] = [];
@@ -44,6 +48,8 @@ export async function POST(request: NextRequest) {
     if (file.size > MAX_FILE_SIZE) return NextResponse.json({ error: "File must be 10 MB or smaller" }, { status: 413 });
     const fileName = file.name.replace(/[\x00-\x1f\x7f/\\]/g, "_").slice(0, 200) || "document";
     const bytes = Buffer.from(await file.arrayBuffer());
+    const rejection = await attachmentRejection(bytes);
+    if (rejection) return rejection;
     const document = await prisma.$transaction(async (tx) => {
       await lockProjectPermission(tx, session.user.id, membership.workspaceId, project.id, "manage_documents");
       const record = await tx.document.create({ data: { title: fileName, content: "", authorId: session.user.id, workspaceId: membership.workspaceId, projectId: project.id } });

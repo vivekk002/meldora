@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./intent-link";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 
 interface TeamMemberItem {
