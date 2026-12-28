@@ -20,6 +20,8 @@ import {
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 
+const AUTOSAVE_DELAY_MS = 5000;
+
 interface DocumentEditorProps {
   documentId: string;
   initialTitle: string;
@@ -45,6 +47,7 @@ export default function DocumentEditor({
   const latest = useRef({ title: initialTitle, content: initialContent, version: 0 });
   const savedVersion = useRef(0);
   const serverVersion = useRef(updatedAt);
+  const lastChangeAt = useRef(0);
   const conflict = useRef(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -70,14 +73,19 @@ export default function DocumentEditor({
       return;
     }
     inFlight.current = false;
-    if (mounted.current && latest.current.version !== savedVersion.current) void flushRef.current();
+    if (mounted.current && latest.current.version !== savedVersion.current) {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      const remaining = Math.max(0, AUTOSAVE_DELAY_MS - (Date.now() - lastChangeAt.current));
+      saveTimeoutRef.current = setTimeout(() => void flushRef.current(), remaining);
+    }
   };
 
   function scheduleSave(update: Partial<{ title: string; content: string }>) {
     latest.current = { ...latest.current, ...update, version: latest.current.version + 1 };
+    lastChangeAt.current = Date.now();
     setStatus(conflict.current ? "conflict" : "unsaved");
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => void flushRef.current(), 1000);
+    saveTimeoutRef.current = setTimeout(() => void flushRef.current(), AUTOSAVE_DELAY_MS);
   }
 
   const editor = useEditor({
