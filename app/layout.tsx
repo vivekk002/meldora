@@ -29,7 +29,10 @@ export const metadata: Metadata = {
     images: ["/opengraph-image"],
   },
   icons: {
-    icon: "/meldora-mark.svg",
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48", type: "image/x-icon" },
+      { url: "/meldora-mark.svg", type: "image/svg+xml" },
+    ],
   },
 };
 
