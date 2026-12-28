@@ -9,11 +9,15 @@ import { TrackedCtaLink } from "@/components/marketing/tracked-cta-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { marketingMetadata } from "@/lib/marketing-metadata";
+import { formatResourceDate } from "@/lib/resources";
 import { getSiteUrl } from "@/lib/seo";
+
+const PUBLISHED_AT = "2026-12-16";
+const UPDATED_AT = "2026-12-28";
 
 export const metadata = marketingMetadata(
   "Engineering Decision Log Template (Markdown & CSV)",
-  "Copy a free engineering decision log template in Markdown or download the CSV, with two worked software examples and guidance on ADRs vs. decision logs.",
+  "Copy a free engineering decision log table in Markdown or download the CSV, with worked API rate-limiting and webhook retry examples.",
   "/templates/decision-log",
 );
 
@@ -27,59 +31,78 @@ const markdownTemplate = `# Engineering Decision Log
 
 const csvTemplate = [
   "ID,Date,Title,Status,Owner,Question,Alternatives Considered,Decision,Rationale,Review Date,Related Work,Supersedes",
-  'DEC-001,2026-10-14,"Choose document storage approach",Decided,"Maya Chen","Where should uploaded project files be stored?","Database BLOBs; Object storage","Store uploads in object storage with signed metadata in PostgreSQL","Keeps database backups fast while isolating large binaries; requires S3 bucket setup.","2027-04-14","Task: Implement uploads; PR #142",""',
-  'DEC-002,2026-11-02,"Process GitHub webhooks via retry queue",Draft,"Daniel Brooks","How should delayed or failed webhook deliveries be handled?","Synchronous inline handlers; Durable retry queue","Queue webhook deliveries with exponential backoff and idempotency keys","Prevents transient timeouts from dropping PR status updates.","2027-02-01","Task: Webhook worker",""',
+  'DEC-014,2026-10-14,"Rate-limit public API endpoints per token",Decided,"Maya Chen","How should bursts on public API endpoints be throttled?","IP-only fixed window; Per-token sliding window","Enforce per-token sliding window limits with standard 429 Retry-After headers","Avoids blocking shared office NAT IPs while smoothing burst spikes.","2027-04-14","Task: API rate limiter; PR #196",""',
+  'DEC-021,2026-11-02,"Process GitHub webhooks via durable retry queue",Decided,"Daniel Brooks","How should delayed or failed webhook deliveries be handled?","Synchronous inline handlers; Durable retry queue","Verify signatures inline, store delivery ID, and queue retries with backoff","Prevents transient DB slowdowns from dropping webhook updates.","2027-02-01","Task: Webhook worker; PR #204","DEC-018"',
 ].join("\n");
 
 const columns = [
-  { name: "ID & Title", purpose: "Stable identifier (for cross-referencing in PRs and docs) plus a clear, outcome-oriented summary." },
-  { name: "Status", purpose: "Whether the record is Draft (still open), Decided (current team direction), or Superseded (replaced later)." },
-  { name: "Owner & Review Date", purpose: "Who keeps the record current and when the team should revisit the underlying assumptions." },
-  { name: "Question & Alternatives", purpose: "The question that needed an answer and the credible options the team did not pick." },
-  { name: "Decision & Rationale", purpose: "The chosen approach, the deciding constraints, and any accepted trade-offs or follow-up cost." },
-  { name: "Related Work & Supersedes", purpose: "Links to the implementing task, pull request, requirements doc, or earlier decision it replaces." },
+  { name: "ID & Title", purpose: "Stable identifier (for cross-referencing in PRs and specs) plus a short, outcome-oriented summary." },
+  { name: "Status", purpose: "Draft (still open), Decided (active team direction), or Superseded (replaced by a newer row)." },
+  { name: "Owner & Review Date", purpose: "Who owns revisiting the choice and when temporary assumptions should be rechecked." },
+  { name: "Question & Alternatives", purpose: "The exact question and the credible options the team evaluated and ruled out." },
+  { name: "Decision & Rationale", purpose: "The winning approach, the constraint that decided it, and accepted follow-up cost." },
+  { name: "Related Work & Supersedes", purpose: "Links to the implementing task, pull request, spec document, or earlier row replaced." },
 ];
 
 export default async function DecisionLogTemplatePage() {
   const signedIn = Boolean((await auth())?.user);
   const destination = signedIn ? templatePath : templateSignup;
   const site = getSiteUrl();
+  const pageUrl = new URL("/templates/decision-log", site).toString();
   const breadcrumbData = JSON.stringify({
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", site).toString() },
       { "@type": "ListItem", position: 2, name: "Guides and templates", item: new URL("/guides", site).toString() },
-      { "@type": "ListItem", position: 3, name: "Engineering decision log template", item: new URL("/templates/decision-log", site).toString() },
+      { "@type": "ListItem", position: 3, name: "Engineering decision log template", item: pageUrl },
     ],
+  }).replace(/</g, "\\u003c");
+  const articleData = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: "Engineering decision log template (Markdown and CSV)",
+    description: "Downloadable Markdown table and CSV engineering decision log template with worked software examples.",
+    author: { "@type": "Organization", name: "Meldora Team" },
+    publisher: { "@type": "Organization", name: "Meldora", url: site.toString() },
+    mainEntityOfPage: pageUrl,
+    datePublished: PUBLISHED_AT,
+    dateModified: UPDATED_AT,
   }).replace(/</g, "\\u003c");
 
   return (
     <PublicLayout signedIn={signedIn}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbData }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: articleData }} />
       <article className="mx-auto max-w-4xl px-5 pb-20 pt-16 sm:px-6 sm:pt-24">
         <p className="text-sm font-medium text-primary">Template</p>
         <h1 className="mt-4 max-w-3xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl">
           Engineering decision log template (Markdown and CSV)
         </h1>
         <p className="mt-6 max-w-3xl text-lg leading-8 text-muted-foreground">
-          An engineering decision log is a scannable index of a software team’s consequential choices, tracking who decided what, which options were rejected, and what work implemented it. Copy the Markdown table or download the CSV below without signing in.
+          An engineering decision log indexes every consequential product, API, and infrastructure choice in one scannable table—so anyone can check what is settled, who owns it, and which earlier rows were replaced. Copy the Markdown table or download the CSV below without signing in.
+        </p>
+        <p className="mt-4 flex flex-wrap gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          <span>By Meldora Team</span>
+          <span aria-hidden="true">·</span>
+          <span>Published <time dateTime={PUBLISHED_AT}>{formatResourceDate(PUBLISHED_AT)}</time></span>
+          <span aria-hidden="true">·</span>
+          <span>Updated <time dateTime={UPDATED_AT}>{formatResourceDate(UPDATED_AT)}</time></span>
         </p>
 
-        <Button asChild className="mt-5"><TrackedCtaLink href={destination} location="template_intro">Use this template</TrackedCtaLink></Button>
-        <p className="mt-2 text-sm text-muted-foreground">Open an editable example in your project. Save it when you’re ready.</p>
+        <Button asChild className="mt-5"><TrackedCtaLink href={destination} location="template_intro">Open editable template</TrackedCtaLink></Button>
+        <p className="mt-2 text-sm text-muted-foreground">Try it in a workspace project with no payment step at signup.</p>
         <nav aria-label="On this page" className="mt-10 flex flex-wrap gap-x-6 gap-y-3 border-y border-border py-5 text-sm">
-          <a className="text-primary underline-offset-4 hover:underline" href="#columns">Recommended fields</a>
+          <a className="text-primary underline-offset-4 hover:underline" href="#columns">Required columns</a>
           <a className="text-primary underline-offset-4 hover:underline" href="#copy-template">Copy or download</a>
           <a className="text-primary underline-offset-4 hover:underline" href="#examples">Worked examples</a>
-          <a className="text-primary underline-offset-4 hover:underline" href="#vs-adr">Decision log vs. ADR</a>
-          <a className="text-primary underline-offset-4 hover:underline" href="#meldora">Use in Meldora</a>
+          <a className="text-primary underline-offset-4 hover:underline" href="#spreadsheet-limits">When tables break down</a>
         </nav>
 
         <section id="columns" className="scroll-mt-6 pt-14">
-          <h2 className="text-3xl font-semibold tracking-tight">What belongs in an engineering decision log</h2>
+          <h2 className="text-3xl font-semibold tracking-tight">Columns that keep a decision log useful</h2>
           <p className="mt-4 leading-8 text-muted-foreground">
-            Unlike generic project spreadsheets that only record “what we decided,” an engineering log needs just enough context so a teammate six months later does not re-open the same debate or break an implicit constraint.
+            Most spreadsheet logs fail because they only write down “what we decided.” Including rejected alternatives, a review date, and related work stops teammates from reopening settled debates or shipping against outdated assumptions.
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             {columns.map((col) => (
@@ -92,9 +115,9 @@ export default async function DecisionLogTemplatePage() {
         </section>
 
         <section id="copy-template" className="scroll-mt-6 pt-14">
-          <h2 className="text-3xl font-semibold tracking-tight">Copyable Markdown table and CSV template</h2>
+          <h2 className="text-3xl font-semibold tracking-tight">Copyable Markdown table and CSV download</h2>
           <p className="mt-4 leading-8 text-muted-foreground">
-            Paste the Markdown table straight into GitHub, Notion, or your team repository wiki, or download the CSV to open in Excel or Google Sheets.
+            Paste the Markdown table into GitHub, Notion, or a project wiki, or download the CSV for Excel or Google Sheets.
           </p>
           <CopyTemplateBox
             label="Engineering decision log table"
@@ -106,34 +129,34 @@ export default async function DecisionLogTemplatePage() {
         </section>
 
         <section id="examples" className="scroll-mt-6 pt-14">
-          <h2 className="text-3xl font-semibold tracking-tight">Two worked engineering examples</h2>
-          <p className="mt-3 text-sm text-muted-foreground">Illustrative software-team examples showing settled decisions, trade-offs, and supersession.</p>
+          <h2 className="text-3xl font-semibold tracking-tight">Two worked log entries</h2>
+          <p className="mt-3 text-sm text-muted-foreground">Illustrative backend examples showing settled decisions, trade-offs, and supersession.</p>
 
           <div className="mt-6 space-y-6">
             <div className="space-y-4 rounded-xl border border-border bg-card p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
                 <div>
                   <p className="text-xs tabular-nums text-muted-foreground">DEC-014 · Effective Oct 14, 2026 · Review Apr 14, 2027</p>
-                  <h3 className="mt-1 text-lg font-semibold">Process GitHub webhooks through a durable retry queue</h3>
+                  <h3 className="mt-1 text-lg font-semibold">Throttle public API bursts with per-token sliding windows</h3>
                 </div>
                 <Badge variant="success">Decided</Badge>
               </div>
               <dl className="space-y-3 text-sm leading-6">
                 <div>
                   <dt className="font-semibold text-foreground">Question</dt>
-                  <dd className="mt-1 text-muted-foreground">Should GitHub webhook updates be written inline during the HTTP request or queued for asynchronous processing?</dd>
+                  <dd className="mt-1 text-muted-foreground">How should we prevent burst traffic from degrading API latency without blocking legitimate customers behind shared office IPs?</dd>
                 </div>
                 <div>
                   <dt className="font-semibold text-foreground">Alternatives considered</dt>
-                  <dd className="mt-1 text-muted-foreground">Inline HTTP database writes (simpler, but vulnerable to cold-start timeouts and duplicate deliveries) vs. durable retry queue with delivery ID deduplication.</dd>
+                  <dd className="mt-1 text-muted-foreground">IP-only fixed window (simplest, but blocks unrelated teams sharing NAT egress and allows double bursts across window edges) vs. per-token sliding window.</dd>
                 </div>
                 <div className="rounded-lg border border-primary/25 border-l-4 border-l-primary bg-accent/40 p-3.5">
                   <dt className="text-xs font-semibold uppercase tracking-wider text-primary">Decision &amp; rationale</dt>
-                  <dd className="mt-1 font-medium text-foreground">Verify signatures synchronously, store the delivery ID, and queue processing with exponential backoff so transient database slowdowns do not lose events.</dd>
+                  <dd className="mt-1 font-medium text-foreground">Enforce per-token sliding window limits and return standard HTTP 429 with Retry-After headers so well-behaved clients back off smoothly.</dd>
                 </div>
                 <div>
                   <dt className="font-semibold text-foreground">Related work</dt>
-                  <dd className="mt-1 text-muted-foreground">Implementation task: Webhook recovery queue · Pull request: #142</dd>
+                  <dd className="mt-1 text-muted-foreground">Implementation task: API rate limiter · Pull request: #196</dd>
                 </div>
               </dl>
             </div>
@@ -142,35 +165,35 @@ export default async function DecisionLogTemplatePage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
                 <div>
                   <p className="text-xs tabular-nums text-muted-foreground">DEC-018 → Replaced by DEC-021</p>
-                  <h3 className="mt-1 text-lg font-semibold">Move document uploads from database storage to object storage</h3>
+                  <h3 className="mt-1 text-lg font-semibold">Move GitHub webhook writes to a durable retry queue</h3>
                 </div>
                 <Badge variant="outline">Superseded</Badge>
               </div>
               <p className="text-sm leading-6 text-muted-foreground">
-                <strong className="text-foreground">Why keep superseded rows?</strong> In early 2026, <code className="rounded bg-muted px-1 py-0.5 text-xs">DEC-018</code> chose database storage to ship faster. When attachment volume grew, the team created <code className="rounded bg-muted px-1 py-0.5 text-xs">DEC-021</code> (object storage with signed URLs) and marked <code className="rounded bg-muted px-1 py-0.5 text-xs">DEC-018</code> as superseded instead of deleting it—so new engineers know why legacy migration scripts still exist.
+                <strong className="text-foreground">Why keep DEC-018?</strong> Originally, inline request writes kept infrastructure tiny while volume was low. Once cold starts and transient DB spikes caused dropped events, the team recorded <code className="rounded bg-muted px-1 py-0.5 text-xs">DEC-021</code> (signature check inline + delivery ID deduplication + queued retries) and marked <code className="rounded bg-muted px-1 py-0.5 text-xs">DEC-018</code> Superseded—so engineers know why legacy synchronous handlers are being retired.
               </p>
             </div>
           </div>
         </section>
 
-        <section id="vs-adr" className="scroll-mt-6 pt-14">
-          <h2 className="text-3xl font-semibold tracking-tight">Decision log vs. Architecture Decision Record (ADR)</h2>
+        <section id="spreadsheet-limits" className="scroll-mt-6 pt-14">
+          <h2 className="text-3xl font-semibold tracking-tight">When a static table stops working</h2>
           <p className="mt-4 leading-8 text-muted-foreground">
-            A <strong className="text-foreground">decision log</strong> is the lightweight index across all consequential team decisions—product behavior changes, API policies, integrations, and architecture choices—so anyone can scan what is settled or superseded. An <Link href="/guides/architecture-decision-record-template" className="text-primary underline underline-offset-4">Architecture Decision Record (ADR)</Link> is a longer-form write-up reserved for deeper technical design choices with significant system consequences.
+            For small teams making a decision or two a month, a Markdown table works well. It starts to break down when multiple engineers edit the same file, nobody remembers to check review dates, or links to tasks and pull requests go stale silently.
           </p>
           <p className="mt-4 leading-8 text-muted-foreground">
-            Many teams keep one decision log index and link out to full ADRs only when a topic needs multi-section trade-off analysis.
+            Need a single deep architectural write-up instead of an index table? Start with our <Link href="/guides/architecture-decision-record-template" className="text-primary underline underline-offset-4">ADR template and authentication examples</Link>.
           </p>
           <div className="mt-6 flex flex-wrap gap-x-8 gap-y-4">
-            <ExploreLink href="/guides/architecture-decision-record-template">Get the copyable ADR template</ExploreLink>
-            <ExploreLink href="/blog/how-to-write-engineering-decision-log">How to write an engineering decision log</ExploreLink>
+            <ExploreLink href="/guides/architecture-decision-record-template">Get the single-decision ADR template</ExploreLink>
+            <ExploreLink href="/blog/how-to-write-engineering-decision-log">Why teams re-debate settled choices</ExploreLink>
           </div>
         </section>
 
         <section id="meldora" className="mt-14 rounded-xl border border-border bg-card p-6 sm:p-8">
-          <h2 className="text-2xl font-semibold tracking-tight">Run your decision log alongside tasks and pull requests</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Run the log inside Meldora with review reminders and links</h2>
           <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">
-            Track draft, decided and superseded records and see who updated them. Open linked tasks and documents from the decision. In the GitHub view, link a pull request to a decision and follow it back to the reasoning.
+            Import up to 25 Markdown records as drafts, track revision history and supersession links, get owner reminders seven days before review dates, and link decisions directly to tasks, specs, and accessible GitHub pull requests.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-5">
             <Button asChild>

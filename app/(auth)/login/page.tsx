@@ -13,7 +13,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import {
   Form,
@@ -159,7 +158,7 @@ export default function LoginPage() {
   }
 
   if (needsCode) {
-    return <div className="flex min-h-[75svh] w-full items-center justify-center border-t border-border py-4 sm:p-4">
+    return <div className="flex w-full items-center justify-center py-4 sm:p-4">
       <Card className="w-full max-w-md border-border shadow-sm">
         <CardHeader>
           <h1 className="text-2xl font-medium">Verify your sign-in</h1>
@@ -186,12 +185,12 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-[75svh] w-full items-center justify-center border-t border-border py-4 sm:p-4">
+    <div className="flex w-full items-center justify-center py-4 sm:p-4">
       <Card className="w-full max-w-md border-border shadow-sm">
         <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-medium">
+          <h1 className="text-2xl font-semibold tracking-tight">
             Sign in to Meldora
-          </CardTitle>
+          </h1>
           <CardDescription className="text-muted-foreground">
             {destination?.startsWith("/invite/") ? "Sign in with your invited email to review the invitation." : "Use your account to open your workspace"}
           </CardDescription>

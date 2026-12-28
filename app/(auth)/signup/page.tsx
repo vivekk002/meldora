@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import {
   Card,
   CardHeader,
-  CardTitle,
   CardDescription,
   CardContent,
   CardFooter,
@@ -156,12 +155,12 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-[75svh] w-full items-center justify-center border-t border-border py-4 sm:p-4">
+    <div className="flex w-full items-center justify-center py-4 sm:p-4">
       <Card className="w-full max-w-md border-border shadow-sm">
         <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-medium">
+          <h1 className="text-2xl font-semibold tracking-tight">
             {needsEmailVerification ? "Check your email" : "Create an account"}
-          </CardTitle>
+          </h1>
           <CardDescription className="text-muted-foreground">
             {needsEmailVerification ? "Enter the verification code for " + form.getValues("email") + "." : returnPath?.startsWith("/invite/") ? "Use the email address on your invitation to join your team." : returnPath === templatePath ? "Create a workspace to edit the decision template, or sign in to use an existing project." : "Bring your team together in one shared workspace"}
           </CardDescription>

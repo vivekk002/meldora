@@ -140,7 +140,7 @@ export function DashboardShell({ userId, children, username, role, activeWorkspa
           </header>
 
           {/* Page Content */}
-          <main id="dashboard-content" tabIndex={-1} className="min-w-0 flex-1 bg-muted/20 px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none sm:px-6 sm:py-6 lg:px-8">
+          <main id="dashboard-content" tabIndex={-1} className={`min-w-0 flex-1 px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none sm:px-6 sm:py-6 lg:px-8 ${pathname === "/dashboard/project" && activeProjectId ? "bg-muted/20 dark:bg-[#111b18]" : "bg-muted/20"}`}>
             {children}
           </main>
         </div>

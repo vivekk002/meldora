@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { Plus, Trash2, Upload } from "lucide-react";
+import { ArrowUpRight, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -118,9 +118,10 @@ export default function DocumentsClient({
       ) : (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {documents.map((doc) => (
-            <Card key={doc.id} className="transition-colors hover:border-primary/40">
-              <CardHeader className="min-w-0">
-                    <CardTitle className="min-w-0 break-words leading-snug">
+            <Card key={doc.id} className="gap-0 transition-colors hover:border-primary/40">
+              <CardHeader className="min-w-0 gap-4">
+                <div className="flex items-center justify-between gap-3"><span className="grid size-9 place-items-center rounded-lg bg-accent text-primary"><FileText className="size-4" aria-hidden="true" /></span><ArrowUpRight className="size-4 text-muted-foreground" aria-hidden="true" /></div>
+                <CardTitle className="min-w-0 break-words leading-snug">
                   <Link
                     href={`/dashboard/documents/${doc.id}`}
                     className="hover:text-primary transition-colors"
@@ -129,7 +130,7 @@ export default function DocumentsClient({
                   </Link>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="mt-auto">
+              <CardContent className="mt-auto pt-5">
                 <div className="flex items-center gap-2">
                   <Avatar className="size-6">
                     <AvatarImage src={doc.author.image ?? undefined} alt="" />
@@ -141,7 +142,7 @@ export default function DocumentsClient({
                     {doc.author.name ?? "Unknown"}
                   </span>
                 </div>
-                <div className="mt-3 flex items-center justify-between">
+                <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
                   <span className="text-xs tabular-nums text-muted-foreground">
                     {format(new Date(doc.updatedAt), "MMM d, yyyy")}
                   </span>

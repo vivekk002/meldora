@@ -3,122 +3,533 @@ export type Resource = {
   type: "guide" | "blog";
   title: string;
   description: string;
-  publishedAt?: string;
+  publishedAt: string;
+  updatedAt?: string;
   sections: { title: string; paragraphs: string[] }[];
   related: { href: string; label: string }[];
 };
 
 export const resources: Resource[] = [
   {
-    slug: "how-meldora-works", type: "guide", title: "How Meldora Works: A Guide to Your Workspace",
+    slug: "how-meldora-works",
+    type: "guide",
+    title: "How Meldora Works: A Guide to Your Workspace",
     description: "Step-by-step guide to creating a Meldora workspace, inviting teammates, recording engineering decisions, and linking tasks and GitHub pull requests.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Start with a workspace", paragraphs: ["A workspace is a shared place for a team’s tasks, documents, decisions and conversations. Create a workspace, then invite teammates using an invitation link. An admin can choose a role for each invitee.", "If you belong to more than one workspace, use the workspace selector to switch between them. The pages you see are scoped to the active workspace and your access."] },
-      { title: "Record a decision and connect the work", paragraphs: ["Create a task for work that needs attention. Add a document for requirements or background, and record a decision when the team needs to remember the question, alternatives and rationale.", "Link the document and decision to the task where they are relevant. Each item remains available as its own workspace record."] },
-      { title: "Connect GitHub and follow activity", paragraphs: ["A workspace admin can connect accessible repositories through the configured GitHub App. Each viewer authorizes GitHub to access repository details, and a pull request can be linked to a task or decision.", "The context timeline shows selected recent recorded activity and links. It is not a complete feed of every message, deployment or GitHub event."] },
-      { title: "Example: start a feature with your team", paragraphs: ["Suppose a team is planning a new invitation flow. Write down the requirements in a workspace document and create a task describing the first outcome. If the team chooses between meaningful approaches, record the question, alternatives and rationale as a decision and link the related task and document.", "Once an admin connects the repository, a team member with access can link an implementation pull request to the task or decision. Use public chat to discuss the work and share a link to the document. These are separate records: a GitHub link does not automatically update a task’s status."] },
-      { title: "Know what is visible", paragraphs: ["Workspace roles govern supported actions, and a viewer needs current GitHub access to see repository details. A link does not override either access check. The timeline is a starting point for recent context, not a complete audit trail.", "Meldora’s realtime chat and GitHub integration require further production verification. Live document co-editing and automatic GitHub issue-to-task sync are not currently available."] },
-    ], related: [{ href: "/features/context-timeline", label: "Explore the context timeline" }, { href: "/guides/invitations-roles-notifications", label: "Understand invitations and roles" }],
+      {
+        title: "Problem: work lives in four places with no shared index",
+        paragraphs: [
+          "Most software teams split one feature across a ticket tracker, a docs app, a chat tool, and GitHub. Each tool solves its own job, yet nobody has one reliable path from a shipped pull request back to the requirements and the choice behind it.",
+          "Meldora addresses that by grouping tasks, written documents (or file uploads up to 10 MiB), structured decision records, and public-channel chat inside a role-scoped workspace—with optional read-only links to GitHub repositories.",
+        ],
+      },
+      {
+        title: "Start with a workspace and default project",
+        paragraphs: [
+          "When you sign up with email, Google, or GitHub and choose Create a new workspace, Meldora creates a General project, default #general workspace and project chat channels, and Admin, Member, and Viewer project roles.",
+          "Invite teammates using an invitation link and assign both a workspace role and an optional project role. If you belong to multiple workspaces, switch between them from the sidebar.",
+        ],
+      },
+      {
+        title: "Example: shipping a CSV export endpoint",
+        paragraphs: [
+          "Write a document outlining the columns, row limits, and permission checks for a CSV export. Create tasks for the backend route and download UI, and record a decision if the team chooses between synchronous streaming and background job generation.",
+          "Link the requirements document and implementation tasks to that decision. Discuss edge cases in the project’s public chat channel and attach a link to the same document instead of pasting duplicate copies. If a workspace admin connects GitHub, members with repository access can link the implementation pull request back to the task or decision.",
+        ],
+      },
+      {
+        title: "Follow activity and know the boundaries",
+        paragraphs: [
+          "The context timeline lists selected project activity—task and document updates, decision revisions, and accessible GitHub links—filtered by date and type. It skips deleted items, removed links, and chat messages, so treat it as a navigation aid rather than a complete audit log.",
+          "GitHub is optional and read-only for repository data. Linking a pull request stores a reference inside Meldora; it never edits GitHub, imports issues as tasks, or synchronizes GitHub Projects. Workspace membership and current GitHub repository access are checked independently.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/features/context-timeline", label: "Explore the context timeline" },
+      { href: "/guides/invitations-roles-notifications", label: "Understand invitations and roles" },
+      { href: "/integrations/github", label: "Read how the GitHub integration works" },
+    ],
   },
   {
-    slug: "getting-started-with-tasks", type: "guide", title: "Getting Started with Tasks in Meldora",
-    description: "Learn how to create software tasks in Meldora, set status and priority, and link the documents and decisions behind the work.",
+    slug: "getting-started-with-tasks",
+    type: "guide",
+    title: "Getting Started with Tasks in Meldora",
+    description: "Create software tasks with clear outcomes, filter by status, priority, or assignee, and connect specs, decisions, and GitHub pull requests.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Create a task", paragraphs: ["Open Tasks in your active workspace and choose Add Task. Give the task a clear title, add an optional description and due date, and select a priority and status.", "Use a title that tells teammates what outcome is expected. Put background or acceptance details in the description or a linked document."] },
-      { title: "Track progress", paragraphs: ["Open a task to update its details as the work moves from Todo through In Progress or In Review to Completed. Use the status and priority filters to narrow the task list.", "A change in task status can notify other workspace members. Viewers have read-only access and cannot create or edit tasks."] },
-      { title: "Connect the context", paragraphs: ["Link a supporting document from the task, and connect the task to a decision that explains the reasoning behind the work. A workspace member with access can also link a GitHub pull request to the task."] },
-      { title: "Example: define a task for a feature", paragraphs: ["Imagine the team is adding document uploads. Create a task called Add upload size validation. In the description, explain the intended behavior: reject a file over the agreed size limit and show the user a clear message. This gives a reviewer an outcome to check without prescribing every implementation detail.", "Set the priority based on the team’s current plan, and add a due date if there is a meaningful deadline. Link the upload requirements document and the decision describing the storage approach. When implementation begins, move the task to In Progress; move it to In Review when the team is ready to review it.", "If a connected repository is available and you have access, link the relevant pull request. The link helps teammates find the code change, but it does not automatically update the task’s status. Check access to the workspace and repository separately before sharing the task for review."] },
-      { title: "Keep the task list useful", paragraphs: ["Use distinct titles for different outcomes, and split a large change into smaller tasks when the team needs to track parts independently. Record background in a linked document rather than copying it into every task.", "Review priorities when plans change and use the status and priority filters to focus the list. Before marking a task Completed, compare the result with the outcome written in its description and update any linked context that is now out of date."] },
-    ], related: [{ href: "/features/tasks", label: "Explore task management" }, { href: "/guides/organize-project-documents", label: "Organize project documents" }],
+      {
+        title: "Problem: vague tickets hide what 'done' means",
+        paragraphs: [
+          "Short tickets like 'Fix API list' or 'Update pagination' force engineers to hunt through old messages for acceptance criteria and prior design choices. Over time, status boards fill with cards nobody can review confidently.",
+          "A task in Meldora works best as a concise outcome linked to the spec and decision that already hold the background.",
+        ],
+      },
+      {
+        title: "Create a task with clear ownership",
+        paragraphs: [
+          "Open Tasks in your active project and select Add Task. Write an outcome-oriented title, describe how reviewers will verify completion, and set priority, status (Todo, In Progress, In Review, Completed), assignees, and an optional due date.",
+          "Use status, priority, and assignee filters (including Assigned to me and Unassigned) to focus the task list during check-ins. Viewers can read tasks but cannot create or edit them.",
+        ],
+      },
+      {
+        title: "Example: adding cursor pagination to an API endpoint",
+        paragraphs: [
+          "Instead of a task called 'Pagination,' create 'Return cursor-based pages from GET /api/v1/events.' In the description, note the expected default page size, stable tie-breaking sort order, and invalid-cursor error response.",
+          "Attach the API spec document from task details, then connect the task to the decision record explaining why cursor pagination beat offset pagination. Once the PR is open, link the GitHub pull request or paste an issue URL from a connected repository. When GitHub marks a linked PR merged or an issue completed, Meldora prompts you to review and save the status update rather than changing it silently.",
+        ],
+      },
+      {
+        title: "Keep the task list maintainable",
+        paragraphs: [
+          "Break large deliveries into independently verifiable tasks so each one maps cleanly to a single pull request. Keep background details inside the linked document rather than copying paragraphs across three tickets.",
+          "When scope changes mid-sprint, update the task description and any linked decision so reviewers compare the pull request against the current target—not last week’s plan.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/features/tasks", label: "Explore task management" },
+      { href: "/guides/organize-project-documents", label: "Organize project documents" },
+      { href: "/blog/technical-decisions-to-implementation", label: "From technical decision to implementation" },
+    ],
   },
   {
-    slug: "organize-project-documents", type: "guide", title: "How to Organize Project Documents in Meldora",
-    description: "Organize software project documents in Meldora: create notes or upload files, manage editing access, and link related tasks and decisions.",
+    slug: "organize-project-documents",
+    type: "guide",
+    title: "How to Organize Project Documents in Meldora",
+    description: "Write project specs and runbooks or upload files up to 10 MiB, manage editing access with conflict warnings, and link docs to tasks and decisions.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Write a document or upload a file", paragraphs: ["Open Documents in the active workspace. Create a written document for notes and requirements, or upload a file for workspace members to download. Each uploaded file is limited to 10 MiB.", "Give documents clear titles so teammates can find them using the document search."] },
-      { title: "Read and edit with permission", paragraphs: ["Documents open in a reading view. The author and workspace admins with write access can edit a written document; viewers and other members can read it.", "If a newer version was saved elsewhere, the editor warns about the conflict. Copy your unsaved changes before reloading. Live collaborative editing is not currently available."] },
-      { title: "Link the document to work", paragraphs: ["Connect a document to related tasks or decisions from the workspace. You can also share a link to a document in a public chat channel, so teammates open the same workspace record.", "Uploaded files are stored as downloads. Production storage and malware scanning require further work before launch."] },
-      { title: "A practical example: document a feature", paragraphs: ["Suppose your team is improving onboarding. Create a requirements document that names the audience, describes the problem, lists expected behavior and records questions that still need an answer. Use a descriptive title such as Onboarding: invitation requirements rather than Notes.", "When the team chooses an approach, create a decision record for the alternatives and rationale, then link the requirements document. Link the document to the implementation tasks as well, so a teammate can move from a task to the requirements it supports.", "As the work changes, update the written document and tell the team which information changed. Share its workspace link in a public channel for discussion; the link does not give access to someone outside the workspace."] },
-      { title: "Keep documents useful over time", paragraphs: ["Put the current goal and important constraints near the top. Separate agreed requirements from open questions, and identify the person responsible in the document text if your team needs an owner for follow-up.", "Review links and instructions when the project changes. If you upload a file, remember that teammates download it rather than edit it as a written workspace document. Confirm that readers have access before relying on a link for a handover."] },
-    ], related: [{ href: "/features/documents", label: "Explore documents" }, { href: "/guides/using-the-decision-log", label: "Use the decision log" }],
+      {
+        title: "Problem: specs drift into disconnected folders and duplicate downloads",
+        paragraphs: [
+          "When requirements live in personal drives and runbooks sit in chat attachments, teams quickly end up reading different versions of the same document. Editing conflicts silently overwrite someone else’s notes.",
+          "Meldora keeps written documents and uploaded reference files inside the project where tasks and decisions live, with explicit edit rules and version conflict checks.",
+        ],
+      },
+      {
+        title: "Choose between a written document and a file upload",
+        paragraphs: [
+          "Create a written document for living content your team updates in place: API specs, incident runbooks, migration checklists, or onboarding guides. Use file uploads (up to 10 MiB per file) for binaries, exported PDFs, diagrams, or spreadsheets teammates need to download.",
+          "Use descriptive, searchable titles that include the feature or system name—for example, 'Runbook: rotating webhook secrets' rather than 'Notes.'",
+        ],
+      },
+      {
+        title: "Example: keeping a secrets-rotation runbook accurate",
+        paragraphs: [
+          "Write the step-by-step rotation checklist, rollback steps, and affected environment variables in a written document. Link it to the quarterly rotation task so the on-call engineer opens the exact steps from the ticket.",
+          "If the rotation policy changes, record the rationale as a decision and link the runbook. Share the document link in a public channel during review; teammates open the same workspace record instead of saving disconnected local copies.",
+        ],
+      },
+      {
+        title: "Editing permissions and conflict safety",
+        paragraphs: [
+          "Documents open in reading mode first to prevent accidental edits. The author and workspace admins with write access can edit a written document, while other members read and leave comments if permitted.",
+          "Live multi-cursor co-editing is not currently available. Instead, Meldora detects when a newer version has been saved elsewhere and warns you before overwriting, so you can copy unsaved text and reload safely. Note that production object storage and automated malware scanning for uploaded files still require deployment verification.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/features/documents", label: "Explore documents" },
+      { href: "/guides/chat-and-share-documents", label: "Share documents in chat" },
+      { href: "/blog/project-context-for-new-teammates", label: "Preserve project context for new teammates" },
+    ],
   },
   {
-    slug: "using-the-decision-log", type: "guide", title: "How to Use the Decision Log in Meldora",
-    description: "Learn how to use Meldora’s decision log to record alternatives and rationale, connect work, and revisit decisions as a project changes.",
+    slug: "using-the-decision-log",
+    type: "guide",
+    title: "How to Use the Decision Log in Meldora",
+    description: "Draft, finalize, review, import, and supersede decision records inside Meldora—and link each record to tasks, documents, and GitHub PRs.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Capture the decision", paragraphs: ["Open Decisions in your active workspace and create a record. Describe the question and its context, the alternatives considered, the outcome and the reasoning behind it.", "Choose an owner and add participants where helpful. A draft lets the team capture information before deciding the outcome."] },
-      { title: "Connect supporting work", paragraphs: ["Link relevant tasks and documents to the decision. If an accessible repository has been connected, a workspace member with write access can link a pull request to the decision.", "These links give teammates a route from the reasoning to related work; they do not change the linked pull request on GitHub."] },
-      { title: "Revisit the record", paragraphs: ["Review the decision’s revision history when the team needs to understand a change. A decided record can be superseded by another decided record when the team chooses a replacement.", "For architecture-specific decisions, the ADR template provides a useful starting structure."] },
-      { title: "Example: choose a storage approach", paragraphs: ["Suppose a team needs to decide where uploaded files should be stored. Create a draft that states the question and relevant constraints, such as operational responsibilities and expected maintenance. List the plausible alternatives separately, then describe the outcome and why the team chose it.", "Record trade-offs as well as benefits. For example, an approach may simplify an initial deployment while introducing future migration work. Keep the example specific to the team's actual circumstances; a decision log should make the reasoning understandable rather than claim one option is always best.", "Add the people involved, mark the record decided when the choice is made, and link the requirements document and implementation tasks. If available, link an accessible pull request so reviewers can follow the work from the decision to the code."] },
-      { title: "When the direction changes", paragraphs: ["A change in scale, cost or team requirements may make the original choice less suitable. Write a new record explaining the new context and outcome. Once the replacement is decided, select it from the earlier decision and mark the earlier record superseded.", "The earlier record remains available but can no longer be edited after it is superseded. Use the replacement link to follow the current direction, and review related task and document links so teammates can find the relevant context."] },
-    ], related: [{ href: "/features/decision-log", label: "Explore the decision log" }, { href: "/guides/architecture-decision-record-template", label: "Read the ADR template" }],
+      {
+        title: "Problem: decisions lack ownership, status, and a clean update path",
+        paragraphs: [
+          "Writing choices inside free-form wiki pages makes it hard to tell what is still under discussion, what is settled, who owns revisiting it, and which older pages have been replaced.",
+          "Meldora’s decision log gives every record structured fields, an owner, lifecycle status (Draft, Decided, Superseded), revision history, and optional review dates.",
+        ],
+      },
+      {
+        title: "Create a draft or import existing Markdown records",
+        paragraphs: [
+          "Open Decisions in your project and select New decision. Fill in the title, question, context, alternatives (one per line), outcome, rationale, owner, participants, effective date, and optional review date. Keep the record in Draft while options remain open.",
+          "Already have ADRs in a repo? Use Import to preview and bring in up to 25 Markdown decision records as drafts at once, then assign owners and link tasks or documents. Export any single record or the entire project log as Markdown anytime.",
+        ],
+      },
+      {
+        title: "Example: moving transactional email out of request handlers",
+        paragraphs: [
+          "Suppose invitation emails occasionally stall signup requests during provider slowdowns. Create a Draft decision asking whether to send emails inline with short timeouts or hand them off to a background queue.",
+          "List both alternatives with operational cost and latency trade-offs, assign the backend lead as owner, and set a review date six months out. Once agreed, mark the record Decided and link the queue-worker task, error-handling spec, and implementation PR. Owners see review reminders starting seven days before the due date.",
+        ],
+      },
+      {
+        title: "Supersede outdated choices without erasing history",
+        paragraphs: [
+          "When requirements shift, never overwrite the original decision as if the old constraints never existed. Create a new record describing the updated context and outcome, mark it Decided, then open the earlier record and select the replacement to mark it Superseded.",
+          "Superseded records become read-only so future teammates can still see why legacy code or migrations were written the way they were, and follow the replacement link straight to today’s direction.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/features/decision-log", label: "Explore the decision log" },
+      { href: "/guides/architecture-decision-record-template", label: "Copy the ADR template" },
+      { href: "/blog/track-outdated-decisions-before-they-bite", label: "Prevent outdated ADRs from misleading teams" },
+    ],
   },
   {
-    slug: "connect-github-repository", type: "guide", title: "How to Connect GitHub to Meldora",
-    description: "Learn how workspace admins connect accessible GitHub repositories and how members view and link pull requests.",
+    slug: "connect-github-repository",
+    type: "guide",
+    title: "How to Connect GitHub to Meldora",
+    description: "Install the Meldora GitHub App, connect repositories as a workspace admin, authorize individual viewers, and troubleshoot missing repo access.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Prepare the GitHub App", paragraphs: ["The Meldora deployment needs a configured GitHub App and callback URL. Install the app for the repositories the team wants to make available; organization approval may be required depending on GitHub settings.", "The integration uses read access for the repository information it displays. It does not automatically turn GitHub issues into Meldora tasks."] },
-      { title: "Connect a repository", paragraphs: ["In the workspace GitHub area, an admin connects their GitHub account and selects an accessible repository from the app installation. Connected repositories appear on the main GitHub page.", "Each viewer must authorize GitHub and retain access to the repository before its details can be shown. An admin can disconnect a repository from the workspace."] },
-      { title: "View and link work", paragraphs: ["Open a connected repository to view available pull requests, issues and deployments. Choose a workspace task or decision to link an accessible pull request.", "The link is stored in Meldora; it does not edit the GitHub pull request. Repository data and access-revocation paths need further production verification."] },
-      { title: "If a teammate cannot see a repository", paragraphs: ["First check that the correct workspace is active and an admin has connected the intended repository. The viewer must also authorize GitHub and retain access to that repository; workspace membership by itself does not grant GitHub access.", "If an organization requires approval for the GitHub App, complete that approval in GitHub. If access has been removed, restore the appropriate GitHub permission before expecting repository details to appear. An admin can disconnect a repository that the workspace no longer needs."] },
-      { title: "What the connection does not do", paragraphs: ["Connecting a repository makes accessible pull requests, issues and deployments available to view. Linking a pull request creates a reference in Meldora; it does not modify the pull request, import issues as tasks, synchronize GitHub Projects or advance task status automatically.", "For a useful handoff, describe the reason for a change in the linked decision and keep the pull request description useful on its own for GitHub reviewers."] },
-    ], related: [{ href: "/integrations/github", label: "Explore the GitHub integration" }, { href: "/guides/link-decisions-to-pull-requests", label: "Link decisions to pull requests" }],
+      {
+        title: "Problem: integrating GitHub without exposing private repos",
+        paragraphs: [
+          "Shared service tokens often let everyone in a workspace view private repository titles or pull request details they cannot access on GitHub itself. That breaks least-privilege access rules—especially when contractors or cross-functional members share a workspace.",
+          "Meldora separates repository connection from viewer authorization so workspace membership alone never reveals a private GitHub repository.",
+        ],
+      },
+      {
+        title: "Two-step setup: app installation and per-viewer OAuth",
+        paragraphs: [
+          "First, install the configured Meldora GitHub App on the personal account or organization that owns the target repositories, choosing Only select repositories when possible. Organization policies may require an owner to approve the installation.",
+          "Second, each team member opens GitHub in Meldora and authorizes their own GitHub account via OAuth (offline_access). A workspace admin then selects which installed repositories to connect to the workspace. Disconnecting a personal account removes that user’s stored token without uninstalling the app or disrupting teammates.",
+        ],
+      },
+      {
+        title: "Troubleshooting checklist when a repo is missing",
+        paragraphs: [
+          "Confirm you are in the right active workspace and that an admin has connected the repository. Check that your personal GitHub account is authorized (and not connected to a different Meldora account) and still has access to that repository on GitHub.",
+          "If an organization owns the repository, verify that the GitHub App installation is approved and includes the repository in GitHub’s installation settings, then click Refresh access in Meldora.",
+        ],
+      },
+      {
+        title: "Scope of the integration",
+        paragraphs: [
+          "Repository access is read-only for pull requests, issues, and deployments. Exact permission toggles are configured in GitHub’s App settings during installation. Links are stored in Meldora and do not edit GitHub pull requests, create GitHub issues, or sync GitHub Projects.",
+          "When a linked pull request is recorded as merged or a linked issue closes as completed, Meldora suggests reviewing the task status rather than changing it automatically. Production verification of revocation paths is still tracked before broader rollout.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/integrations/github", label: "Explore the GitHub integration" },
+      { href: "/guides/link-decisions-to-pull-requests", label: "Link decisions to pull requests" },
+      { href: "/compare/github-projects", label: "Compare Meldora and GitHub Projects" },
+    ],
   },
   {
-    slug: "invitations-roles-notifications", type: "guide", title: "Invitations, Roles and Notifications in Meldora",
-    description: "Understand workspace invitations, Admin, Member, and Viewer permissions, project-level access roles, and unread notifications in Meldora.",
+    slug: "invitations-roles-notifications",
+    type: "guide",
+    title: "Invitations, Roles and Notifications in Meldora",
+    description: "Manage workspace invitations, Admin, Member, and Viewer permissions, project-level access roles, and unread notifications safely.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Invite a teammate", paragraphs: ["A workspace admin can choose a workspace role and optionally assign a project and role in the same invitation. Check the delivery status after creating the invitation. If automatic email is unavailable, copy the link or use your email app. The invitee must sign in with the matching verified primary email to accept it.", "Invitations expire and can be revoked by an admin. Each invitation is consumed when accepted."] },
-      { title: "Understand workspace roles", paragraphs: ["Admins manage workspace members and repository connections. Members need a project role to access project work. Viewers can read the content their project role permits.", "Editing or deleting a document additionally requires its author or a workspace admin with write access. A workspace must keep at least one admin."] },
-      { title: "Follow notifications", paragraphs: ["The notification bell shows an unread count for supported events, including invitations, task and decision activity, document activity and chat. Unread public-channel chat messages are grouped by channel.", "Opening a notification takes you to the related work when it is still accessible. Notification delivery and access-revocation paths require further production verification."] },
-      { title: "Choose a role for the work", paragraphs: ["Use an admin role for someone who needs to manage the workspace, invitations or repository connections. A member can contribute to supported workspace work; use a viewer role when the person only needs to read. Document editing has the additional author-or-admin restriction.", "Before sharing a repository reference, check GitHub access as well as the workspace role. A workspace invitation does not grant permission to a private GitHub repository."] },
-      { title: "When an invitation or notification needs attention", paragraphs: ["If an invitation cannot be accepted, confirm that it has not expired or been revoked and that the signed-in account has the matching verified primary email. An admin can create a new invitation when needed.", "Notifications point to work that may have changed or become inaccessible. If a linked item no longer opens, check the active workspace and your current access with an admin rather than assuming the notification itself grants permission."] },
-    ], related: [{ href: "/guides/how-meldora-works", label: "Learn how Meldora works" }, { href: "/guides/chat-and-share-documents", label: "Use chat and share documents" }],
+      {
+        title: "Problem: unclear permissions stall onboarding and risk over-sharing",
+        paragraphs: [
+          "Teams often either grant everyone admin access to unblock onboarding or scatter invite links without knowing who joined, who can edit specs, and who should stay read-only.",
+          "Meldora splits permissions between workspace roles (managing members and integrations) and project roles (working on tasks, docs, decisions, and chat).",
+        ],
+      },
+      {
+        title: "Invite teammates with verified email matching",
+        paragraphs: [
+          "A workspace admin chooses the workspace role and optionally assigns a project and project role in the same invitation. When automated email delivery is configured, Meldora sends the invite; otherwise copy the link or open it in your email app.",
+          "Invitations are single-use, time-limited, and revocable by an admin. To accept, the invitee must sign in with a verified primary email address matching the invitation.",
+        ],
+      },
+      {
+        title: "How Admin, Member, and Viewer roles work",
+        paragraphs: [
+          "Workspace Admins manage members, invitations, and connected GitHub repositories, and at least one Admin must always remain in the workspace. Members need an assigned project role to view or manage project work. Viewers get read-only access to the records and public chat channels their project role allows.",
+          "Written documents add one extra guard: only the document author or a workspace admin with write access can edit or delete them. Workspace roles never grant GitHub repository access—private repos always check each viewer’s own GitHub permission.",
+        ],
+      },
+      {
+        title: "Staying on top of notifications",
+        paragraphs: [
+          "The notification bell tracks unread events for invitations, task updates, decision activity and upcoming review dates, document comments/changes, and public chat messages (grouped by channel).",
+          "Opening a notification routes to the underlying record only if you still have access. If a teammate loses access to a project or repository, the notification will not bypass those permission checks.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/guides/how-meldora-works", label: "Learn how Meldora works" },
+      { href: "/guides/chat-and-share-documents", label: "Use chat and share documents" },
+      { href: "/security", label: "Read Meldora’s security safeguards" },
+    ],
   },
   {
-    slug: "chat-and-share-documents", type: "guide", title: "How to Use Chat and Share Documents in Meldora",
-    description: "Use workspace and project chat channels in Meldora to discuss work, load older messages, and share permission-checked document, task, and decision links.",
+    slug: "chat-and-share-documents",
+    type: "guide",
+    title: "How to Use Chat and Share Documents in Meldora",
+    description: "Discuss engineering work in public workspace and project channels and share permission-checked links to specs, tasks, and decisions.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Open a channel", paragraphs: ["Open Chat in your active workspace and choose a public channel. Workspace members with write access can create channels and send messages; viewers can read public-channel messages.", "The channel view loads recent messages and offers a control to load older history. Drafts are kept separately while you move between channels in the current session."] },
-      { title: "Send a message and share a document", paragraphs: ["Write a message in the selected channel. Use the document picker to attach a link to a workspace document, then send the message. A teammate can open the document if they have workspace access.", "The attachment is a link to the existing workspace document, not a separate uploaded file. Messages and document access are scoped to the workspace."] },
-      { title: "Understand current limits", paragraphs: ["Chat currently uses public channels; private-channel access is not offered. Unread messages are grouped by channel in notifications.", "The realtime transport is intended for a single server. Multi-instance delivery and production recovery remain incomplete."] },
-      { title: "Example: discuss a requirements document", paragraphs: ["A teammate writes a requirements document for an onboarding change. In a public channel, send a short message explaining the question that needs feedback and use the document picker to attach its workspace link. Others can open the same record when they have access.", "After the discussion, update the document or a related decision with the outcome. A chat message is useful for conversation, but the document or decision gives a later reader a clearer place to find the agreed details."] },
-      { title: "Choose what to share", paragraphs: ["Public channels are visible to workspace members, so use a channel appropriate for information shared with the workspace. Document links retain their workspace access checks and do not create a separate file copy.", "If a teammate cannot open a document, check that they are in the correct workspace and still have access. Uploaded documents open as downloads; written documents open in a reading view."] },
-    ], related: [{ href: "/features/documents", label: "Explore documents" }, { href: "/guides/invitations-roles-notifications", label: "Understand roles and notifications" }],
+      {
+        title: "Problem: pasting copied specs into chat creates stale versions",
+        paragraphs: [
+          "Teams routinely paste half-finished requirements or screenshots into chat channels. Two days later, the real spec changes—while everyone still reads the outdated chat snippet.",
+          "In Meldora, chat attaches a live workspace link to the underlying document, task, or decision so teammates always open the current record (when their permissions allow).",
+        ],
+      },
+      {
+        title: "Workspace chat vs. project channels",
+        paragraphs: [
+          "Use workspace channels (like #general) for team-wide announcements and cross-project questions. Use project channels for discussions tied to one project’s tasks, documents, and decisions.",
+          "Members with write access can create public channels and post messages; viewers can read messages. Drafts stay preserved per channel as you switch conversations during a session.",
+        ],
+      },
+      {
+        title: "Example: reviewing an API error-format spec in chat",
+        paragraphs: [
+          "Draft your proposed JSON error schema in a written project document. Open the project chat channel, ask reviewers the specific open question (for example, whether validation errors should return field paths as arrays or dot strings), and attach the document using the work picker.",
+          "Once the team settles the question, update the document or create a decision record with the outcome and rejected format. That way, future engineers read the agreed standard—not 40 scrollbacks of chat.",
+        ],
+      },
+      {
+        title: "Current chat boundaries",
+        paragraphs: [
+          "Meldora chat currently supports public workspace and project channels only; private channels and direct messages are not offered. Messages are excluded from the context timeline so the timeline stays focused on structured records.",
+          "Realtime delivery currently targets a single server instance; multi-instance scaling and production recovery hardening are still in progress.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/features/documents", label: "Explore documents" },
+      { href: "/blog/stop-losing-decisions-in-chat", label: "How to stop losing engineering decisions in chat" },
+      { href: "/guides/invitations-roles-notifications", label: "Understand roles and notifications" },
+    ],
   },
   {
-    slug: "how-to-write-engineering-decision-log", type: "blog", title: "How to Write an Engineering Decision Log",
-    description: "A practical approach to recording important engineering decisions, their alternatives, rationale and follow-up work.",
+    slug: "how-to-write-engineering-decision-log",
+    type: "blog",
+    title: "How to Stop Re-Debating the Same Engineering Decisions",
+    description: "Why engineering teams re-litigate settled choices every quarter, and how a lightweight decision log keeps trade-offs, alternatives, and rationale easy to find.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Choose what deserves a record", paragraphs: ["Record choices that are important to the team, difficult to reverse, or likely to raise questions later. Examples include a storage approach, a service boundary or a significant change to an integration.", "A decision log does not need an entry for every small implementation detail. Agree on a threshold your team can maintain."] },
-      { title: "Capture enough context", paragraphs: ["State the question and constraints first. List meaningful alternatives and their trade-offs, then record the chosen outcome and why the team selected it.", "Include the decision owner, date, status and any consequences or follow-up work. Write for a teammate who was not present when the choice was made."] },
-      { title: "Keep the log connected", paragraphs: ["Link a record to the task, design document and pull request that implement or explain it. If the choice changes, keep the earlier reasoning and link to the replacement decision.", "Your team can keep a log in a repository, documentation system or workspace. The important part is that people can find and maintain it."] },
-      { title: "Example of a useful entry", paragraphs: ["Question: Where should uploaded files be stored for the first release? Context: the team expects small files and wants a manageable initial deployment. Alternatives: database storage and a separate object storage service.", "Outcome and rationale: the team chooses database storage for the initial release to reduce setup, accepting that database size will grow. Follow-up: monitor growth and revisit the approach when operational needs change. This is a fictional example, not a recommendation for every deployment.", "A future reader can now see the constraint, the rejected alternative and the cost of the choice. Link the implementation task and any supporting design document so the record leads to evidence."] },
-      { title: "Make the habit sustainable", paragraphs: ["Agree which decisions deserve an entry and keep the format short enough to use during normal work. Review the record with the people involved before treating the choice as decided.", "When new evidence changes the outcome, add a replacement decision and make the relationship clear. Preserve the original reasoning as historical context instead of presenting the new choice as if it had always been the plan."] },
-    ], related: [{ href: "/templates/decision-log", label: "Copy the engineering decision log template" }, { href: "/guides/architecture-decision-record-template", label: "Use the ADR template" }, { href: "/guides/link-decisions-to-pull-requests", label: "Link decisions to pull requests" }, { href: "/features/decision-log", label: "Explore Meldora’s decision log" }],
+      {
+        title: "The problem: Groundhog Day architecture debates",
+        paragraphs: [
+          "Every growing engineering team hits this pattern: a teammate opens a pull request suggesting a simpler approach, and someone senior says, 'We tried that six months ago and hit a wall.' Nobody remembers the exact benchmark, failure mode, or constraint—so the team spends another afternoon debating the same question.",
+          "The root cause is rarely forgetfulness. Teams simply record outcomes (what shipped) without recording rejected alternatives (what was ruled out and why).",
+        ],
+      },
+      {
+        title: "Why ad-hoc notes and commit messages fail",
+        paragraphs: [
+          "Commit messages explain individual diffs, not system-wide trade-offs. Long design docs explain everything proposed before implementation—then sit untouched after scope shifts. Three months later, it takes detective work to figure out which option actually won.",
+          "A decision log only works when every entry stays brief, captures the constraint that tipped the balance, and stays easy to find from the work it governs.",
+        ],
+      },
+      {
+        title: "The solution: a lightweight four-part decision threshold",
+        paragraphs: [
+          "Skip routine tweaks. Record a decision only when a choice is hard to reverse, spans multiple services, introduces a dependency, or is likely to trigger questions during future reviews. Keep each record to four fast answers: the question and constraint, credible alternatives considered, the chosen outcome, and the accepted trade-off.",
+          "Example — API list pagination: Question: how should GET /api/v1/events paginate large result sets? Alternatives: offset/limit (simple URLs, but skips rows when inserts happen mid-scroll and slows on deep pages) vs. keyset cursor pagination (stable under writes and fast via index, but no random page jumps). Outcome: cursor pagination with a 100-item cap. Trade-off: the UI offers Next/Previous rather than numbered page buttons.",
+        ],
+      },
+      {
+        title: "How to solve this in Meldora",
+        paragraphs: [
+          "Open Decisions in your project and record the question, constraints, alternatives, outcome, and rationale—assigning an owner so future questions go to one person instead of an entire channel. Keep it in Draft until reviewed, then mark it Decided.",
+          "Link the decision straight to the pagination task, API spec document, and accessible GitHub PR. When a new engineer asks why there are no page numbers next quarter, they can jump from the task or PR right to the rejected alternative and index constraint. If you already keep Markdown logs in Git, import up to 25 records at a time as drafts.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/templates/decision-log", label: "Copy the engineering decision log template" },
+      { href: "/guides/architecture-decision-record-template", label: "Use the full ADR template" },
+      { href: "/features/decision-log", label: "See Meldora’s decision log features" },
+    ],
   },
   {
-    slug: "project-context-for-new-teammates", type: "blog", title: "How to Preserve Project Context for New Teammates",
-    description: "Help new teammates understand project decisions, supporting documents and implementation work with a connected handover.",
+    slug: "project-context-for-new-teammates",
+    type: "blog",
+    title: "Why New Engineers Take Weeks to Ramp Up (And How to Fix Handovers)",
+    description: "Tribal knowledge slows onboarding and breaks handovers. Learn how to replace stale onboarding docs with live links to active tasks, specs, and decisions.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Start with the questions a newcomer will ask", paragraphs: ["A new teammate needs more than a list of links. They need to know what the team is building, where current work stands and why important choices were made.", "Identify the decisions and active tasks that explain the current direction. Link to source material rather than copying it into a handover that can become stale."] },
-      { title: "Connect decisions, documents and code", paragraphs: ["Keep decision records near the supporting requirements and implementation work. A task can link to a document; a pull request can point back to a decision or task.", "Make access explicit: a link is useful only if the teammate has permission to open the destination. Check access to workspace content and connected repositories separately."] },
-      { title: "Review context as work changes", paragraphs: ["When a decision is replaced, link the new record to the old one. During handover, identify the current source of truth and explain which earlier material is historical.", "A timeline of selected recorded activity can help people find a starting point, but it should not be treated as a complete audit log unless the product explicitly provides one."] },
-      { title: "A handover someone can actually use", paragraphs: ["Start with a short overview of the project’s goal and current state. Add links to the most important current requirements, open tasks and decisions, with one sentence explaining why each matters. Name a contact for questions rather than asking a newcomer to infer ownership from old messages.", "Walk through one recent change: the problem, the decision that shaped the approach, the implementation task and the pull request. Explain what is still open and which records are historical. Ask the new teammate to try the links and report missing access or confusing terms."] },
-      { title: "Keep the handover current", paragraphs: ["Assign someone to check the overview when major decisions or responsibilities change. Link to maintained source records instead of copying long explanations that can drift out of date.", "Separate workspace access from repository access during onboarding. A teammate may be able to read a workspace document while still needing authorization to view a private GitHub pull request."] },
-    ], related: [{ href: "/features/context-timeline", label: "Explore the context timeline" }, { href: "/guides/how-meldora-works", label: "Learn how Meldora works" }],
+      {
+        title: "The problem: onboarding docs go stale before the next hire starts",
+        paragraphs: [
+          "A new engineer joins, reads a 10-page 'Welcome to the backend' doc, opens their first ticket, and immediately discovers half the instructions contradict the current codebase. To get unblocked, they have to interrupt senior teammates for the real story behind every quirky design choice.",
+          "The handover fails because it copies static summaries instead of linking directly to maintained source records.",
+        ],
+      },
+      {
+        title: "Why lists of links alone aren’t enough",
+        paragraphs: [
+          "Handing someone 25 bookmarks to wikis, tickets, and old PRs shifts the puzzle onto the newcomer. They still cannot tell which decision is current, which spec was abandoned, or who owns each area today.",
+          "Effective onboarding answers three specific questions in order: what is active right now, why does the current system look the way it does, and which records are historical?",
+        ],
+      },
+      {
+        title: "The solution: a living handover map built on three anchors",
+        paragraphs: [
+          "Keep the handover page short—one overview document per project. Link out to three live anchors: (1) current architecture and policy decisions (clearly separating Decided from Superseded), (2) active milestone tasks with their owning teammates, and (3) one worked example tracing a recent change end to end.",
+          "Example — workspace invitation expiry: instead of summarizing auth rules in prose inside an onboarding guide, link the newcomer to the active security spec, the decision choosing single-use 7-day invitation tokens matched to verified primary email, and the PR implementing token revocation. They learn the exact invariant and why expired links fail.",
+        ],
+      },
+      {
+        title: "How to solve this in Meldora",
+        paragraphs: [
+          "Create one pinned written document called 'Start here' in your project and link to current decisions and tasks rather than duplicating them. Invite the new teammate with the right project role (Member or Viewer), and remind them to connect their own GitHub account separately if they need to inspect linked private pull requests.",
+          "Have them open the context timeline filtered to Decisions and Links to trace the last few weeks of real changes. Because superseded decisions stay locked and point to their replacements, newcomers immediately tell historical reasoning apart from today’s rules. Note that the timeline shows live accessible records—it omits deleted items and chat messages.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/features/context-timeline", label: "Explore the context timeline" },
+      { href: "/guides/organize-project-documents", label: "Organize project documents and runbooks" },
+      { href: "/guides/invitations-roles-notifications", label: "Manage workspace roles and invites" },
+    ],
   },
   {
-    slug: "technical-decisions-to-implementation", type: "blog", title: "From Technical Decision to Implementation",
-    description: "A practical engineering workflow for connecting technical decisions, alternatives, and rationale to implementation tasks, specs, and pull requests.",
+    slug: "technical-decisions-to-implementation",
+    type: "blog",
+    title: "Why Design Docs Drift Away from Shipped Pull Requests",
+    description: "Fix the gap between architecture planning and code review by tying each technical decision directly to implementation tasks, specs, and GitHub PRs.",
+    publishedAt: "2026-12-12",
+    updatedAt: "2026-12-28",
     sections: [
-      { title: "Begin with the decision", paragraphs: ["When a team chooses an approach, write down the problem, constraints, alternatives and reasoning. This gives reviewers and future teammates a reference for the intended outcome.", "A decision record can be brief. The goal is enough context to understand the choice and its trade-offs."] },
-      { title: "Break the decision into work", paragraphs: ["Create tasks for the implementation and link the supporting documents. Make the expected outcome clear so the team can see how the work relates to the decision.", "Use task status and priority to keep the work visible as it progresses. Update the decision when new information changes the direction."] },
-      { title: "Connect the pull request", paragraphs: ["Reference the decision when reviewing the implementation. Linking the pull request back to the task or decision helps someone move from the code change to the reasoning.", "Keep the links accurate when repositories, permissions or decisions change. The linked record should support the review, not replace a useful pull request description."] },
-      { title: "Worked example: a file-upload change", paragraphs: ["A team needs workspace members to download uploaded documents. It records the storage options and their trade-offs, chooses an initial approach and links the requirements. An implementation task then states the expected behavior, such as rejecting files above the agreed size limit.", "A pull request implements the task. The reviewer reads the pull request description for the change and uses the linked decision to understand the storage choice. If a limitation surfaces in review, the team records the follow-up in the task or decision rather than leaving it only in a chat thread."] },
-      { title: "Avoid losing the reason", paragraphs: ["Keep the decision focused on the choice and its consequences; use the task for the outcome to deliver and the document for supporting detail. A pull request should still describe its own change and testing so reviewers do not depend on another system for every detail.", "If the team changes direction, connect the earlier decision to a replacement and update links to the relevant work. In Meldora, pull-request links do not edit GitHub content or automatically change task status."] },
-    ], related: [{ href: "/guides/link-decisions-to-pull-requests", label: "Link decisions to pull requests" }, { href: "/features/tasks", label: "Explore tasks" }],
+      {
+        title: "The problem: the spec says one thing, the merged PR does another",
+        paragraphs: [
+          "During planning, everyone agrees on a design document. Halfway through implementation, an edge case forces a pragmatic shortcut. The engineer adapts in the pull request, reviewers approve after reading the diff, and nobody updates the design doc.",
+          "Six months later, a teammate trusts the original doc—and ships a bug or breaks a security assumption because the real contract only existed inside a closed PR comment.",
+        ],
+      },
+      {
+        title: "Why PR descriptions alone can’t carry the whole design",
+        paragraphs: [
+          "Pull request descriptions are great for explaining what changed in this diff and how it was tested. They are a poor home for long-lived system decisions, cross-repo constraints, or multi-PR rollouts—especially when someone searches by problem rather than commit history.",
+          "The missing piece is a two-way habit: keep the decision brief and updated when scope shifts, and keep every implementation task and PR linked to it.",
+        ],
+      },
+      {
+        title: "The solution: checkpoint decisions during code review",
+        paragraphs: [
+          "Add one lightweight rule to your PR checklist: if implementation deviated from the agreed choice, update the decision or record a superseding entry before merging. Treat the link between decision, task, and PR as part of definition of done.",
+          "Example — workspace role isolation: the team plans to enforce project-level permissions only in API middleware. During review, an edge case shows background reads could bypass a route check. The team adjusts course to pass explicit user/project scope directly into database query helpers, records that constraint on the decision, and links the PR and follow-up test task.",
+        ],
+      },
+      {
+        title: "How to solve this in Meldora",
+        paragraphs: [
+          "Draft the decision with its constraints and alternatives, attach the technical spec document, and link every implementation task directly to the decision. Once a workspace admin connects the GitHub repository, link the pull request from Meldora’s GitHub view so reviewers can jump straight from PR to task to reasoning.",
+          "Because Meldora’s GitHub integration is read-only for repository data, linking stores a reference inside Meldora and never modifies the PR description on GitHub—so keep a short context snippet in the PR body too. When a linked PR merges, Meldora prompts you to review the task status instead of silently flipping it.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/guides/link-decisions-to-pull-requests", label: "Get the copyable PR context snippet" },
+      { href: "/features/tasks", label: "Explore tasks in Meldora" },
+      { href: "/integrations/github", label: "See how GitHub access works" },
+    ],
+  },
+  {
+    slug: "stop-losing-decisions-in-chat",
+    type: "blog",
+    title: "Engineering Decisions Get Buried in Chat—Here’s a 5-Minute Fix",
+    description: "Stop important technical choices from disappearing into scrollback. Use a simple promote-to-record habit to keep team agreements searchable and linked to work.",
+    publishedAt: "2026-12-28",
+    sections: [
+      {
+        title: "The problem: the real answer is always in a three-month-old thread",
+        paragraphs: [
+          "Fast engineering teams solve blockers in chat all day. Someone asks a sharp question, four engineers debate trade-offs, and a quick thumbs-up settles the plan. By Friday, fifty newer messages bury that agreement.",
+          "When the next teammate asks the same question—or wonders why a workaround exists—you either lose an hour searching vague keywords or quietly repeat the exact same discussion.",
+        ],
+      },
+      {
+        title: "Why pinning messages and bookmarking links fall short",
+        paragraphs: [
+          "Pinned messages turn into a junk drawer of announcements, memes, and outdated decisions. Worse, a chat thread mixes exploration, jokes, dead ends, and final conclusions—forcing readers to parse 30 replies just to learn what won.",
+          "Chat is built for reaching alignment, not storing long-lived team memory.",
+        ],
+      },
+      {
+        title: "The solution: a 5-minute 'promote the outcome' habit",
+        paragraphs: [
+          "Agree on one simple trigger: whenever a chat discussion affects architecture, data models, release policy, or API contracts, the person who asked the question spends five minutes promoting just four fields—Question, Options rejected, Chosen outcome, and Owner—into a permanent decision record.",
+          "Example — release gating in CI: after a flaky browser test stalls two Friday deploys, engineers agree in chat to split fast unit/typecheck/lint gates from a non-blocking nightly e2e smoke run while fixing the flake. Instead of leaving that rule in scrollback, they record the temporary policy, assign an owner, and set a two-week review date to re-enable blocking once stability improves.",
+        ],
+      },
+      {
+        title: "How to solve this in Meldora",
+        paragraphs: [
+          "Use public project chat channels to hash out open questions and attach the live task or spec using the work picker—never copy-pasted text that goes stale. As soon as alignment happens, create a Decision record with the distilled outcome and post its link back as the closing reply in chat.",
+          "Because Meldora keeps chat messages out of the context timeline, promoting the final choice makes it show up alongside tasks, specs, and linked pull requests—while the timeline stays focused and scannable.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/guides/chat-and-share-documents", label: "Use Meldora chat and link documents" },
+      { href: "/features/decision-log", label: "Explore the decision log" },
+      { href: "/blog/how-to-write-engineering-decision-log", label: "Stop re-debating settled decisions" },
+    ],
+  },
+  {
+    slug: "track-outdated-decisions-before-they-bite",
+    type: "blog",
+    title: "How to Catch Outdated Architecture Decisions Before They Mislead Your Team",
+    description: "Old ADRs become a liability when nobody knows if they still apply. Add review dates, revision diffs, and explicit supersession links to keep records trustworthy.",
+    publishedAt: "2026-12-28",
+    sections: [
+      {
+        title: "The problem: stale ADRs are worse than no ADRs",
+        paragraphs: [
+          "Teams often write great architecture decision records for a year—then stop checking them. Traffic grows 10x, dependencies change, or a security requirement arrives, yet ADR-002 still proudly reads 'Accepted.'",
+          "When developers cannot tell which decisions are still valid, they stop trusting the entire log and go back to ignoring documentation.",
+        ],
+      },
+      {
+        title: "Why editing old decisions in place destroys context",
+        paragraphs: [
+          "Quietly rewriting an old decision doc to match today’s code makes the record neat, but wipes out why earlier subsystems or compatibility layers still exist. New engineers lose the transition story and risk removing migration safeguards prematurely.",
+          "Trustworthy logs separate two things: flagging when assumptions need a fresh look, and replacing an outdated choice explicitly without erasing history.",
+        ],
+      },
+      {
+        title: "The solution: time-boxed review dates and explicit supersession",
+        paragraphs: [
+          "Whenever a choice rests on temporary assumptions—team size, traffic estimate, vendor pricing, or a migration phase—attach a concrete review date (30, 90, or 180 days). When that date arrives, spend ten minutes confirming either 'still holds' or 'time to replace.'",
+          "Example — deprecating legacy webhook payloads: a team ships webhook v2 JSON payloads while keeping v1 active for existing integrations with a 90-day sunset review date. At review, they confirm zero traffic remains on v1, write a new Decided record authorizing v1 removal, and mark the compatibility decision Superseded with a direct link to the removal record.",
+        ],
+      },
+      {
+        title: "How to solve this in Meldora",
+        paragraphs: [
+          "Set an optional Review date on any decision in Meldora and assign an Owner. Starting seven days before the review date, the decision shows up in My reviews and sends an owner reminder (plus email when email delivery is enabled). If the choice still holds, click Mark reviewed to clear the prompt.",
+          "If the team pivots, compare past changes inside Revision History, publish the replacement record as Decided, and mark the older decision Superseded pointing to the replacement. Earlier records lock automatically as read-only history so nobody accidentally edits them.",
+        ],
+      },
+    ],
+    related: [
+      { href: "/guides/using-the-decision-log", label: "Learn how supersession works in Meldora" },
+      { href: "/guides/architecture-decision-record-template", label: "Copy the ADR template with supersession" },
+      { href: "/templates/decision-log", label: "Download the decision log template" },
+    ],
   },
 ];
 
-export const resourceUrl = (resource: Resource) => `/${resource.type === "guide" ? "guides" : "blog"}/${resource.slug}`;
+export function resourceUrl(resource: Resource): string {
+  return `/${resource.type === "guide" ? "guides" : "blog"}/${resource.slug}`;
+}
+
+export function formatResourceDate(date: string): string {
+  return new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+}

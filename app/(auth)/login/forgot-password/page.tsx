@@ -82,7 +82,7 @@ export default function ForgotPasswordPage() {
   }
 
   const pending = busy || fetchStatus === "fetching";
-  return <div className="flex min-h-[75svh] w-full items-center justify-center border-t border-border py-4 sm:p-4">
+  return <div className="flex w-full items-center justify-center py-4 sm:p-4">
     <Card className="w-full max-w-md border-border shadow-sm">
       <CardHeader className="space-y-1"><h1 className="text-2xl font-medium">{step === "email" ? "Reset your password" : step === "code" ? "Check your email" : step === "password" ? "Choose a new password" : "Continue signing in"}</h1><CardDescription>{step === "email" ? "Enter the email address you use for Meldora." : step === "code" ? "If an eligible account exists, a recovery code may arrive by email. Check your inbox and spam folder." : step === "password" ? "Enter a new password for your account." : "Your recovery may require additional verification. Return to sign in to continue."}</CardDescription></CardHeader>
       <CardContent>
