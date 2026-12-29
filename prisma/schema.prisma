@@ -779,6 +779,7 @@ model Message {
   documentLink MessageDocument?
   workLink MessageWorkLink?
   @@index([channelId])
+  @@index([channelId, createdAt, id])
   @@index([createdAt])
 }
 

@@ -2,7 +2,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { lockWorkspaceWrite, WorkspaceWriteDenied } from "@/lib/workspace-authorization";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getActiveWorkspace } from "@/lib/active-workspace";
 import { notifyWorkspace } from "@/lib/app-notifications";
 import { Prisma } from "@prisma/client";
@@ -33,12 +33,12 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (!channel) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
 
     const before = req.nextUrl.searchParams.get("before");
-    const after = !before ? req.nextUrl.searchParams.get("after") : null;
+    const afterCursor = !before ? req.nextUrl.searchParams.get("after") : null;
     if (before) {
       const cursor = await prisma.message.findFirst({ where: { id: before, channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } }, select: { id: true } });
       if (!cursor) return NextResponse.json({ error: "Message cursor not found" }, { status: 400 });
-    } else if (after) {
-      const cursor = await prisma.message.findFirst({ where: { id: after, channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } }, select: { id: true } });
+    } else if (afterCursor) {
+      const cursor = await prisma.message.findFirst({ where: { id: afterCursor, channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } }, select: { id: true } });
       if (!cursor) return NextResponse.json({ error: "Message cursor not found" }, { status: 400 });
     }
     const [[{ readThrough }], unread, page] = await Promise.all([
@@ -46,9 +46,9 @@ export async function GET(req: NextRequest, { params }: Params) {
       prisma.$queryRaw<{ createdAt: Date }[]>`SELECT "createdAt" FROM "AppNotification" WHERE "recipientId" = ${session.user.id} AND "workspaceId" = ${active.workspaceId} AND "channelId" = ${id} AND "type" = 'CHAT_MESSAGE' AND "readAt" IS NULL LIMIT 1`,
       prisma.message.findMany({
         where: { channelId: id, channel: { workspaceId: active.workspaceId, ...channelScope(session.user.id, "view_chat") } },
-        orderBy: after ? [{ createdAt: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],
+        orderBy: afterCursor ? [{ createdAt: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],
         take: MESSAGE_PAGE_SIZE + 1,
-        ...(before ? { cursor: { id: before }, skip: 1 } : after ? { cursor: { id: after }, skip: 1 } : {}),
+        ...(before ? { cursor: { id: before }, skip: 1 } : afterCursor ? { cursor: { id: afterCursor }, skip: 1 } : {}),
         include: {
           author: { select: { id: true, name: true, image: true } },
         },
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     ]);
 
     const hasMore = page.length > MESSAGE_PAGE_SIZE;
-    const messages = after ? page.slice(0, MESSAGE_PAGE_SIZE) : page.slice(0, MESSAGE_PAGE_SIZE).reverse();
+    const messages = afterCursor ? page.slice(0, MESSAGE_PAGE_SIZE) : page.slice(0, MESSAGE_PAGE_SIZE).reverse();
     const [documents, work] = messages.length ? await Promise.all([
       prisma.$queryRaw<{ messageId: string; id: string; title: string }[]>`SELECT md."messageId", d."id", d."title" FROM "MessageDocument" md JOIN "Message" msg ON msg."id" = md."messageId" JOIN "Channel" c ON c."id" = msg."channelId" AND c."workspaceId" = md."workspaceId" JOIN "Document" d ON d."id" = md."documentId" AND d."workspaceId" = md."workspaceId" JOIN "WorkspaceMember" m ON m."workspaceId" = c."workspaceId" LEFT JOIN "ProjectMember" pm ON pm."projectId" = d."projectId" AND pm."workspaceId" = d."workspaceId" AND pm."userId" = m."userId" LEFT JOIN "ProjectRole" pr ON pr."id" = pm."roleId" AND pr."projectId" = pm."projectId" AND pr."workspaceId" = pm."workspaceId" WHERE c."id" = ${id} AND c."workspaceId" = ${active.workspaceId} AND c."isPrivate" = false AND m."userId" = ${session.user.id} AND (m."role" = 'ADMIN' OR 'view_work' = ANY(pr."permissions")) AND md."messageId" IN (${Prisma.join(messages.map((message) => message.id))})`,
       prisma.$queryRaw<{ messageId: string; id: string; title: string; kind: "task" | "decision" }[]>`
@@ -137,12 +137,37 @@ export async function POST(req: NextRequest, { params }: Params) {
       });
       if (document) await tx.$executeRaw`INSERT INTO "MessageDocument" ("messageId", "documentId", "workspaceId") VALUES (${created.id}, ${document.id}, ${channel.workspaceId})`;
       if (task || decision) await tx.$executeRaw`INSERT INTO "MessageWorkLink" ("messageId", "workspaceId", "taskId", "decisionId") VALUES (${created.id}, ${channel.workspaceId}, ${task?.id ?? null}, ${decision?.id ?? null})`;
-      await notifyWorkspace(tx, { workspaceId: channel.workspaceId, actorId: session.user.id, type: "CHAT_MESSAGE", channelId: id });
-      return { ...created, document, work: task ? { ...task, kind: "task" } : decision ? { ...decision, kind: "decision" } : null };
+      return { ...created, document, work: task ? { ...task, kind: "task" as const } : decision ? { ...decision, kind: "decision" as const } : null };
     });
     if (!message) return NextResponse.json({ error: "Channel or project item not found" }, { status: 404 });
 
-    publishChatChange(id, message.id);
+    // Push plain-text messages directly over Socket.IO so receivers avoid an extra HTTP GET round-trip.
+    // Messages with work/document links send only the messageId so each viewer fetches permission-checked titles.
+    if (!message.document && !message.work) {
+      publishChatChange(id, message.id, {
+        id: message.id,
+        content: message.content,
+        createdAt: message.createdAt.toISOString(),
+        updatedAt: message.updatedAt.toISOString(),
+        authorId: message.authorId,
+        channelId: message.channelId,
+        author: message.author,
+        document: null,
+        work: null,
+      });
+    } else {
+      publishChatChange(id, message.id);
+    }
+
+    // Fan out notification rows asynchronously after responding to keep send latency low.
+    after(async () => {
+      try {
+        await notifyWorkspace(prisma, { workspaceId: channel.workspaceId, actorId: session.user.id, type: "CHAT_MESSAGE", channelId: id });
+      } catch (notifyError) {
+        logger.error("Failed to create chat notifications", { error: notifyError });
+      }
+    });
+
     return NextResponse.json(message, { status: 201 });
   } catch (error) {
     if (error instanceof WorkspaceWriteDenied) {
