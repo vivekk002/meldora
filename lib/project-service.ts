@@ -7,6 +7,7 @@ import { createProjectSchema, projectRoleSchema } from "@/lib/project-validation
 import { z } from "zod";
 
 export class InvalidProjectMembers extends Error {}
+export class InvalidProjectRepository extends Error {}
 export class ProjectNotFound extends Error {}
 export class ProjectRoleInUse extends Error {}
 export class InvalidProjectRole extends Error {}
@@ -35,6 +36,7 @@ const projectSetupSchema = z.object({
   description: z.string().trim().max(1000).optional(),
   memberIds: z.array(z.string().min(1).max(128)).max(500).refine((ids) => new Set(ids).size === ids.length, "Members must be unique"),
   memberRoles: z.record(z.string(), z.enum(["Member", "Viewer"])).optional(),
+  repositoryMappingIds: z.array(z.string().min(1).max(128)).max(50).refine((ids) => new Set(ids).size === ids.length, "Repositories must be unique").optional(),
 }).refine((data) => Object.keys(data.memberRoles ?? {}).every((id) => data.memberIds.includes(id)), "Roles must belong to selected members");
 
 const initialRoles = [
@@ -50,6 +52,14 @@ export async function createManagedProject(userId: string, workspaceId: string, 
     const members = await tx.workspaceMember.findMany({ where: { workspaceId, userId: { in: data.memberIds } }, select: { userId: true, role: true } });
     if (members.length !== data.memberIds.length) throw new InvalidProjectMembers("Project members must belong to the workspace");
     if (members.some((member) => member.role === "VIEWER" && data.memberRoles?.[member.userId] === "Member")) throw new InvalidProjectMembers("Workspace viewers must be assigned the Viewer role");
+    const repoIds = data.repositoryMappingIds ?? [];
+    if (repoIds.length) {
+      const repos = await tx.workspaceGitHubRepository.findMany({
+        where: { workspaceId, id: { in: repoIds }, status: "ACTIVE" },
+        select: { id: true },
+      });
+      if (repos.length !== repoIds.length) throw new InvalidProjectRepository("Selected repositories must be active in this workspace");
+    }
     const project = await tx.project.create({ data: { workspaceId, name: data.name, description: data.description || null } });
     await tx.channel.create({ data: { workspaceId, projectId: project.id, name: "general", description: "Open conversation for the project", isDefault: true } });
     const roles = await Promise.all(initialRoles.map((role) => tx.projectRole.create({ data: { ...role, projectId: project.id, workspaceId } })));
@@ -58,6 +68,14 @@ export async function createManagedProject(userId: string, workspaceId: string, 
       projectId: project.id, workspaceId, userId: member.userId,
       roleId: roleIds.get(data.memberRoles?.[member.userId] ?? (member.role === "VIEWER" ? "Viewer" : "Member"))!,
     })) });
+    if (repoIds.length) await tx.projectGitHubRepository.createMany({
+      data: repoIds.map((repositoryMappingId) => ({
+        projectId: project.id,
+        workspaceId,
+        repositoryMappingId,
+        linkedById: userId,
+      })),
+    });
     return project;
   });
 }
@@ -127,6 +145,33 @@ export async function deleteProjectRole(userId: string, workspaceId: string, pro
     assertGrantable(actor, role.permissions);
     if (["Member", "Viewer"].includes(role.name) || role._count.members) throw new ProjectRoleInUse("Remove assigned members or choose another role before deleting it");
     await tx.projectRole.delete({ where: { id: role.id } });
+  });
+}
+
+export async function attachProjectRepository(userId: string, workspaceId: string, projectId: string, repositoryMappingId: string) {
+  return prisma.$transaction(async (tx) => {
+    await lockWorkspaceManage(tx, userId, workspaceId);
+    const [project, repo] = await Promise.all([
+      tx.project.findFirst({ where: { id: projectId, workspaceId }, select: { id: true } }),
+      tx.workspaceGitHubRepository.findFirst({ where: { id: repositoryMappingId, workspaceId, status: "ACTIVE" }, select: { id: true } }),
+    ]);
+    if (!project) throw new ProjectNotFound("Project not found");
+    if (!repo) throw new InvalidProjectRepository("Repository must be active in this workspace");
+    return tx.projectGitHubRepository.upsert({
+      where: { projectId_repositoryMappingId: { projectId, repositoryMappingId } },
+      update: {},
+      create: { projectId, workspaceId, repositoryMappingId, linkedById: userId },
+    });
+  });
+}
+
+export async function detachProjectRepository(userId: string, workspaceId: string, projectId: string, repositoryMappingId: string) {
+  return prisma.$transaction(async (tx) => {
+    await lockWorkspaceManage(tx, userId, workspaceId);
+    const result = await tx.projectGitHubRepository.deleteMany({
+      where: { projectId, workspaceId, repositoryMappingId },
+    });
+    if (result.count !== 1) throw new ProjectNotFound("Repository link not found");
   });
 }
 

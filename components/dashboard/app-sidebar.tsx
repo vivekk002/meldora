@@ -26,6 +26,7 @@ const projectNavigation = [
   { name: "Tasks", href: "/dashboard/tasks", icon: CheckSquare },
   { name: "Documents", href: "/dashboard/documents", icon: FileText },
   { name: "Decisions", href: "/dashboard/decisions", icon: BookOpenCheck },
+  { name: "GitHub", href: "/dashboard/project/github", icon: Github },
   { name: "Timeline", href: "/dashboard/timeline", icon: History },
 ];
 function mayChangeContext() {
@@ -65,7 +66,7 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
       if (!response.ok) throw new Error("Could not switch project. Try again.");
       announceContextChange();
       setOpenMobile(false);
-      const preservedPaths = ["/dashboard/project", "/dashboard/tasks", "/dashboard/documents", "/dashboard/decisions", "/dashboard/timeline"];
+      const preservedPaths = ["/dashboard/project", "/dashboard/project/github", "/dashboard/tasks", "/dashboard/documents", "/dashboard/decisions", "/dashboard/timeline"];
       const destination = pathname && preservedPaths.includes(pathname)
         ? pathname
         : pathname === "/dashboard/projects"
@@ -177,9 +178,9 @@ export function AppSidebar({ activeWorkspaceId, workspaces, activeProjectId, pro
               <div className="flex min-h-10 min-w-0 items-center gap-2 px-2 text-sm font-semibold" title={projectName}><FolderKanban aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{projectName || "Project"}</span></div>
             )}
               <SidebarMenuSub aria-label={`Project navigation: ${projectName || "Project"}`} className="ml-4">
-                {canViewProjectWork && projectNavigation.map((item) => { const active = pathname === item.href || Boolean(pathname?.startsWith(`${item.href}/`)); return <SidebarMenuSubItem key={item.href}><SidebarMenuSubButton asChild isActive={active} className="h-9"><Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}><span>{item.name}</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>; })}
-                <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/dashboard/chat" && search?.get("scope") === "project"} className="h-9"><Link href="/dashboard/chat?scope=project" aria-current={pathname === "/dashboard/chat" && search?.get("scope") === "project" ? "page" : undefined} onClick={() => setOpenMobile(false)}><span>Chat</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>
-                {canViewProjectWork && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/dashboard/projects" && search?.has("project")} className="h-9"><Link href={`/dashboard/projects?project=${encodeURIComponent(activeProjectId!)}`} aria-current={pathname === "/dashboard/projects" && search?.has("project") ? "page" : undefined} onClick={() => setOpenMobile(false)}><span>Members &amp; roles</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>}
+                {canViewProjectWork && projectNavigation.map((item) => { const active = pathname === item.href || (item.href !== "/dashboard/project" && Boolean(pathname?.startsWith(`${item.href}/`))); return <SidebarMenuSubItem key={item.href}><SidebarMenuSubButton asChild isActive={active} className="h-9"><Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}><item.icon className="size-3.5" aria-hidden="true" /><span>{item.name}</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>; })}
+                <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/dashboard/chat" && search?.get("scope") === "project"} className="h-9"><Link href="/dashboard/chat?scope=project" aria-current={pathname === "/dashboard/chat" && search?.get("scope") === "project" ? "page" : undefined} onClick={() => setOpenMobile(false)}><MessageSquare className="size-3.5" aria-hidden="true" /><span>Chat</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>
+                {canViewProjectWork && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/dashboard/projects" && search?.has("project")} className="h-9"><Link href={`/dashboard/projects?project=${encodeURIComponent(activeProjectId!)}`} aria-current={pathname === "/dashboard/projects" && search?.has("project") ? "page" : undefined} onClick={() => setOpenMobile(false)}><Users className="size-3.5" aria-hidden="true" /><span>Members &amp; roles</span></Link></SidebarMenuSubButton></SidebarMenuSubItem>}
               </SidebarMenuSub>
             </SidebarMenuItem>
           </SidebarMenu></SidebarGroupContent>

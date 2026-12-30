@@ -40,7 +40,9 @@ model User {
   githubAuthorizations GitHubUserAuthorization[]
   githubConnectionsCreated WorkspaceGitHubConnection[] @relation("GitHubConnectionCreator")
   githubRepositoriesSelected WorkspaceGitHubRepository[] @relation("GitHubRepositorySelector")
+  projectGitHubRepositoriesLinked ProjectGitHubRepository[] @relation("ProjectGitHubRepositoryLinker")
   githubPullRequestLinksCreated GitHubPullRequestLink[]
+  githubDeploymentLinksCreated GitHubDeploymentLink[] @relation("GitHubDeploymentLinkCreator")
   githubAuditEvents GitHubAuditEvent[]
   @@index([email])
 
@@ -73,6 +75,7 @@ model Workspace {
   githubConnections WorkspaceGitHubConnection[]
   githubRepositories WorkspaceGitHubRepository[]
   githubPullRequestLinks GitHubPullRequestLink[]
+  githubDeploymentLinks GitHubDeploymentLink[]
   githubAuditEvents GitHubAuditEvent[]
   projects Project[]
 }
@@ -93,6 +96,7 @@ model Project {
   documents Document[]
   decisions Decision[]
   channels Channel[]
+  githubRepositories ProjectGitHubRepository[]
 
   @@unique([id, workspaceId])
   @@index([workspaceId])
@@ -374,11 +378,27 @@ model WorkspaceGitHubRepository {
   issues              GitHubIssueReference[]
   pullRequests        GitHubPullRequestReference[]
   deployments         GitHubDeploymentReference[]
+  projects            ProjectGitHubRepository[]
 
   @@unique([workspaceId, repositoryId])
   @@unique([id, workspaceId])
   @@index([workspaceId, status, selectedAt])
   @@index([connectionId, status])
+}
+
+model ProjectGitHubRepository {
+  projectId           String
+  workspaceId         String
+  repositoryMappingId String
+  linkedById          String
+  createdAt           DateTime                  @default(now())
+  project             Project                   @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  repositoryMapping   WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  linkedBy            User                      @relation("ProjectGitHubRepositoryLinker", fields: [linkedById], references: [id], onDelete: Restrict)
+
+  @@id([projectId, repositoryMappingId])
+  @@index([workspaceId, projectId])
+  @@index([workspaceId, repositoryMappingId])
 }
 
 model GitHubIssueReference {
@@ -443,9 +463,28 @@ model GitHubDeploymentReference {
   updatedAt             DateTime?
   lastSyncedAt          DateTime @default(now())
   repositoryMapping     WorkspaceGitHubRepository @relation(fields: [repositoryMappingId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  links                 GitHubDeploymentLink[]
 
   @@unique([repositoryMappingId, githubDeploymentId], map: "GitHubDeploymentReference_repositoryMappingId_githubDeploymentI")
+  @@unique([id, workspaceId])
   @@index([workspaceId, updatedAt])
+}
+
+model GitHubDeploymentLink {
+  id           String                    @id @default(cuid())
+  workspaceId  String
+  taskId       String
+  deploymentId String
+  createdById  String
+  createdAt    DateTime                  @default(now())
+  workspace    Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  task         Task                      @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  deployment   GitHubDeploymentReference @relation(fields: [deploymentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  createdBy    User                      @relation("GitHubDeploymentLinkCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([taskId, deploymentId])
+  @@index([workspaceId, taskId])
+  @@index([workspaceId, deploymentId])
 }
 
 model GitHubPullRequestLink {
@@ -677,6 +716,7 @@ model Task {
   appNotifications AppNotification[]
   decisionLinks DecisionLink[]
   githubPullRequestLinks GitHubPullRequestLink[]
+  githubDeploymentLinks GitHubDeploymentLink[]
   documentLinks DocumentTaskLink[]
   messageLinks MessageWorkLink[]
   @@unique([id, workspaceId])

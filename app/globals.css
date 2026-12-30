@@ -172,3 +172,25 @@
     }
   }
 }
+
+@keyframes meldora-progress {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.animate-meldora-progress {
+  animation: meldora-progress 1.45s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-meldora-progress {
+    animation: none;
+    transform: translateX(0);
+    width: 100%;
+    opacity: 0.45;
+  }
+}

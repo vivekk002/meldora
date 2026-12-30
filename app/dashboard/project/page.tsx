@@ -17,7 +17,7 @@ export default async function ProjectOverview() {
   const project = await getActiveProject(session.user.id, workspace.workspaceId);
   if (!project) return <div className="w-full max-w-4xl space-y-3"><h1 className="text-2xl font-semibold">No project selected</h1><p className="text-sm text-muted-foreground">Ask an admin to add you to a project, or choose an available project.</p><Link href="/dashboard/projects" className="text-sm text-primary underline underline-offset-4">View projects</Link></div>;
   const work = projectWorkScope(session.user.id, project.id, "view_work");
-  const [details, tasks, documents, decisions, activities, taskCount, documentCount, decisionCount, canCreateTasks, canCreateDocuments] = await Promise.all([
+  const [details, tasks, documents, decisions, activities, taskCount, documentCount, decisionCount, repoCount, canCreateTasks, canCreateDocuments] = await Promise.all([
     prisma.project.findFirst({ where: { id: project.id, workspaceId: workspace.workspaceId }, select: { description: true, members: { take: 5, orderBy: { userId: "asc" }, select: { userId: true, membership: { select: { user: { select: { name: true, email: true } } } } } }, _count: { select: { members: true } } } }),
     prisma.task.findMany({ where: { workspaceId: workspace.workspaceId, ...work }, select: { id: true, title: true, status: true }, orderBy: { updatedAt: "desc" }, take: 4 }),
     prisma.document.findMany({ where: { workspaceId: workspace.workspaceId, ...work }, select: { id: true, title: true }, orderBy: { updatedAt: "desc" }, take: 4 }),
@@ -26,6 +26,7 @@ export default async function ProjectOverview() {
     prisma.task.count({ where: { workspaceId: workspace.workspaceId, ...work } }),
     prisma.document.count({ where: { workspaceId: workspace.workspaceId, ...work } }),
     prisma.decision.count({ where: { workspaceId: workspace.workspaceId, ...work } }),
+    prisma.projectGitHubRepository.count({ where: { projectId: project.id, workspaceId: workspace.workspaceId, repositoryMapping: { status: "ACTIVE" } } }),
     canAccessProject(session.user.id, workspace.workspaceId, project.id, "manage_tasks"),
     canAccessProject(session.user.id, workspace.workspaceId, project.id, "manage_documents"),
   ]);
@@ -35,6 +36,7 @@ export default async function ProjectOverview() {
     { title: "Tasks", count: taskCount, href: "/dashboard/tasks", color: "text-[#315f43] dark:text-[#bfe98d]" },
     { title: "Documents", count: documentCount, href: "/dashboard/documents", color: "text-[#286477] dark:text-[#9cbec5]" },
     { title: "Decisions", count: decisionCount, href: "/dashboard/decisions", color: "text-[#8a5134] dark:text-[#d5b89d]" },
+    { title: "GitHub repos", count: repoCount, href: "/dashboard/project/github", color: "text-foreground" },
   ];
   const panel = "min-w-0 rounded-[14px] border border-border dark:border-[#34443a] bg-card dark:bg-[#1b2923] p-5 sm:p-6";
   const sectionLink = "inline-flex items-center gap-1 text-xs font-medium text-primary dark:text-[#c7e9a8] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c5ee8c]";

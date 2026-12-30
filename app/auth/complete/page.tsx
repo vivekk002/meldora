@@ -4,7 +4,7 @@ import { completeAuth, savedAuthOptions } from "@/lib/complete-auth";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { AuthLoadingScreen } from "@/components/auth/auth-loading-screen";
 
 export default function CompleteAuthentication() {
   const { isLoaded, isSignedIn } = useAuth();
@@ -21,8 +21,11 @@ export default function CompleteAuthentication() {
       .catch(err => setError(err instanceof Error ? err.message : "Account setup failed."));
   }, [isLoaded, isSignedIn, router]);
 
-  return <main className="space-y-4 p-8 text-center">{error ? <>
-    <p role="alert">{error}</p>
-    <Button onClick={() => window.location.reload()}>Try again</Button>
-  </> : <p role="status">Opening your account…</p>}</main>;
+  return (
+    <AuthLoadingScreen
+      title="Opening your account"
+      error={error || undefined}
+      onRetry={() => window.location.reload()}
+    />
+  );
 }

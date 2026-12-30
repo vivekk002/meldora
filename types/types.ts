@@ -17,4 +17,11 @@ export interface TaskItem {
   createdAt: string;
   updatedAt: string;
   creator: { name: string | null };
+  linkedCounts?: {
+    decisions: number;
+    documents: number;
+    pulls: number;
+    issues: number;
+    deployments: number;
+  };
 }

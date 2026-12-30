@@ -16,10 +16,16 @@ export function DatePicker({
   id,
   date,
   setDate,
+  className = "",
+  dateFormat = "PPP",
+  placeholder = "Pick a date",
 }: {
   id: string;
   date: Date | undefined;
   setDate: (date: Date | undefined) => void;
+  className?: string;
+  dateFormat?: string;
+  placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -31,10 +37,10 @@ export function DatePicker({
           type="button"
           variant="outline"
           data-empty={!date}
-          className="data-[empty=true]:text-muted-foreground w-full justify-start text-left font-normal"
+          className={`data-[empty=true]:text-muted-foreground w-full min-w-0 justify-start overflow-hidden text-left font-normal ${className}`}
         >
-          <CalendarIcon className="mr-2 h-4 w-4" />
-          {date ? format(date, "PPP") : <span>Pick a date</span>}
+          <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
+          <span className="truncate">{date ? format(date, dateFormat) : placeholder}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
