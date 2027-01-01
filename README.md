@@ -1,6 +1,28 @@
 # Meldora
 
-A collaborative workspace for software teams to manage tasks and documents, record decisions, chat, and connect GitHub activity.
+A collaborative workspace for software teams to manage tasks and documents, record architecture decisions, chat in real time, and link GitHub pull requests, issues, and deployments directly to work items.
+
+**Live Demo:** [meldora.site](https://meldora.site) &nbsp;|&nbsp; **Decision Templates:** [meldora.site/templates/decision-log](https://meldora.site/templates/decision-log)
+
+## Key Features & Engineering Highlights
+
+- **Team Workspaces & RBAC:** Modeled workspaces, projects, memberships, and role-based permissions (`admin`, `member`, `viewer`) in PostgreSQL with Prisma ORM and Clerk authentication.
+- **Real-Time Chat:** Custom Socket.IO server (`server.cjs` / `realtime/`) with optimistic UI updates and incremental message history pagination.
+- **Rich Documents & Decisions:** Collaborative rich-text editing powered by Tiptap, linked directly to tasks and team decisions.
+- **GitHub App Integration:** Connects pull requests, issues, and deployments directly to tasks and engineering decisions with webhook handling.
+- **Security & Production Readiness:** Optional ClamAV attachment scanning (`HTTP 422`/`503` enforcement), environment validation (`npm run release:check`), and read-only Prisma migration ledger checks (`npm run release:database`).
+- **Testing & CI/CD:** Unit tests (Vitest), end-to-end tests (Playwright), local PostgreSQL via Docker Compose, and GitHub Actions CI (`.github/workflows/ci.yml`).
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Framework & Language** | Next.js (App Router), React, TypeScript |
+| **Database & ORM** | PostgreSQL, Prisma ORM |
+| **Auth & Validation** | Clerk, Zod, React Hook Form |
+| **Realtime & Integrations** | Socket.IO, GitHub App (webhooks) |
+| **UI & Editor** | Tailwind CSS, Radix UI / shadcn, Tiptap |
+| **Testing & Tooling** | Vitest, Playwright, ESLint, Docker Compose, GitHub Actions |
 
 ## Local setup
 
